@@ -91,3 +91,4 @@ h3.sh .ii{color:var(--brand)}
 .fab{display:flex;align-items:center;gap:6px}
 .danger-link{display:flex;align-items:center;gap:6px;justify-content:center}
 .ii.okc{color:var(--brand)}
+.qs button[disabled]{opacity:.3}

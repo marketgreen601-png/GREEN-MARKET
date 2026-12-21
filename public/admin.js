@@ -52,6 +52,8 @@
   const ico = (name, extra = '') => { const n = document.createElement('span'); n.className = 'ii ' + extra; n.innerHTML = IC[name]; return n; };
   const fmt = (n) => Number(n || 0).toLocaleString('ru-RU').replace(/,/g, ' ') + " so'm";
   const num = (v) => { const x = String(v ?? '').replace(/[^\d]/g, ''); return x === '' ? null : Number(x); };
+  const dnum = (v) => { const x = String(v ?? '').replace(',', '.').replace(/[^\d.]/g, ''); return x === '' || isNaN(Number(x)) ? null : Math.round(Number(x) * 1000) / 1000; };
+  const qtyText = (q, unit) => (unit === 'kg' ? `${String(Number(q)).replace('.', ',')} kg` : `${Number(q)} ta`);
   function toast(text, err) {
     document.querySelectorAll('.toast').forEach((x) => x.remove());
     const d = el('div', { class: 'toast' + (err ? ' err' : '') }, err ? null : ico('check', 'okc'), text);
@@ -174,7 +176,7 @@
       const { order: o } = await api('/orders/' + id);
       view.replaceChildren(orderCard(o, true),
         el('div', { class: 'box' }, el('h3', {}, 'Mahsulotlar'),
-          ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} × ${it.qty}`), el('span', { class: 'v' }, fmt(it.price * it.qty)))),
+          ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} — ${qtyText(it.qty, it.unit)}`), el('span', { class: 'v' }, fmt(Math.round(it.price * it.qty))))),
           el('div', { class: 'row' }, el('span', {}, 'Yetkazib berish'), el('span', { class: 'v' }, fmt(o.delivery_fee))),
           el('div', { class: 'row total' }, el('span', {}, 'Jami'), el('span', { class: 'v' }, fmt(o.total)))),
         el('div', { class: 'box' }, el('h3', {}, 'Manzil'),
@@ -219,7 +221,21 @@
       const inp = (val, attrs = {}) => el('input', { value: val ?? '', ...attrs });
       const name = inp(p.name, { maxlength: 200, placeholder: 'Masalan: Olma Golden 1 kg' });
       const price = inp(p.price, { inputmode: 'numeric', placeholder: '0' });
-      const stock = inp(p.stock, { inputmode: 'numeric', placeholder: '0' });
+      const stock = inp(p.stock != null ? String(Number(p.stock)).replace('.', ',') : '', { inputmode: 'decimal', placeholder: '0' });
+      p.unit = p.unit || 'pcs'; p.step = Number(p.step) || 1;
+      const priceLbl = el('span', {}); const stockLbl = el('span', {});
+      const unitBox = el('div', { class: 'chips2' }); const stepBox = el('div', { class: 'chips2' });
+      const stepWrap = el('div', { class: 'fld' }, el('span', {}, "Mijoz qancha qadam bilan tanlaydi"), stepBox);
+      const paintUnit = () => {
+        unitBox.replaceChildren(
+          el('button', { type: 'button', class: p.unit === 'pcs' ? 'on' : '', onclick: () => { p.unit = 'pcs'; p.step = 1; paintUnit(); } }, 'Dona'),
+          el('button', { type: 'button', class: p.unit === 'kg' ? 'on' : '', onclick: () => { p.unit = 'kg'; if (p.step === 1) p.step = 0.5; paintUnit(); } }, 'Kilogramm (tarozida)'));
+        stepBox.replaceChildren(...[0.1, 0.25, 0.5, 1].map((st) => el('button', { type: 'button', class: p.step === st ? 'on' : '', onclick: () => { p.step = st; paintUnit(); } }, String(st).replace('.', ',') + ' kg')));
+        stepWrap.style.display = p.unit === 'kg' ? '' : 'none';
+        priceLbl.textContent = p.unit === 'kg' ? "1 kg narxi (so'm)" : "Narxi (so'm)";
+        stockLbl.textContent = p.unit === 'kg' ? 'Omborda (kg)' : 'Soni (dona)';
+      };
+      paintUnit();
       const active = el('input', { type: 'checkbox' }); active.checked = p.active !== false;
       const catBox = el('div', { class: 'chips2' });
       const paintCats = () => catBox.replaceChildren(
@@ -240,7 +256,7 @@
       const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
       save.addEventListener('click', async () => {
         const body = {
-          name: name.value.trim(), price: num(price.value), stock: num(stock.value) ?? 0, category_id: p.category_id || null,
+          name: name.value.trim(), price: num(price.value), stock: dnum(stock.value) ?? 0, unit: p.unit, step: p.step, category_id: p.category_id || null,
           image_url: p.image_url || null, active: active.checked, description: desc.value.trim() || null, barcode: barcode.value.trim() || null,
           ikpu_code: ikpu.value.trim() || null, package_code: pack.value.trim() || null, vat_percent: num(vat.value) ?? 12, units: num(units.value), sort: p.sort || 0,
         };
@@ -257,7 +273,9 @@
       view.replaceChildren(
         photo,
         fld('Nomi', name),
-        el('div', { class: 'two' }, fld("Narxi (so'm)", price), fld('Soni (dona)', stock)),
+        el('div', { class: 'fld' }, el('span', {}, "Qanday sotiladi"), unitBox),
+        stepWrap,
+        el('div', { class: 'two' }, el('label', { class: 'fld' }, priceLbl, price), el('label', { class: 'fld' }, stockLbl, stock)),
         el('div', { class: 'fld' }, el('span', {}, 'Turkum'), catBox),
         el('label', { class: 'switch' }, 'Sotuvda', active),
         el('details', { class: 'more' }, el('summary', {}, "Qo'shimcha (soliq cheki uchun)"),
@@ -279,16 +297,40 @@
         item('folder', 'Turkumlar', () => sub('categories')),
         item('image', 'Bannerlar', () => sub('banners')),
         item('settings', 'Sozlamalar', () => sub('settings'))));
+      try {
+        const d = await api('/demo');
+        if (d.products > 0) {
+          view.append(el('div', { class: 'box', style: 'margin-top:14px' },
+            el('b', {}, `Demo mahsulotlar: ${d.products} ta`),
+            el('div', { class: 'note', style: 'margin:6px 0 12px' }, "Bu namunaviy mahsulot, rasm va istoriyalar. O'z mahsulotlaringizni qo'shgach, ularni bitta tugma bilan o'chiring."),
+            el('button', { class: 'btn outline', style: 'color:var(--danger)', onclick: () => ask("Barcha demo mahsulot, istoriya va bannerlar o'chirilsinmi?", async () => {
+              try { await api('/demo', { method: 'DELETE' }); toast("Demo o'chirildi"); PAGES.more(); } catch (e) { toast(errText(e.message), true); }
+            }) }, ico('trash'), "Demo ma'lumotlarni o'chirish")));
+        }
+      } catch (_) { /* ignore */ }
     },
 
     async stories() {
       setTitle('Istoriyalar');
       const { stories } = await api('/stories');
+      const list = [...stories];
+      const move = async (i, d) => {
+        const j = i + d; if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        paint();
+        try { await api('/stories/reorder', { method: 'POST', body: { ids: list.map((x) => x.id) } }); } catch (e) { toast(errText(e.message), true); }
+      };
+      const box = el('div');
+      const paint = () => box.replaceChildren(...list.map((s, i) => el('div', { class: 'prow' + (s.active ? '' : ' off') },
+        el('div', { class: 'story', style: 'width:58px;flex:none', onclick: () => sub('story', s) }, el('div', { class: 'ring', style: 'width:58px;height:58px' }, s.slides[0] ? el('img', { src: s.slides[0], alt: '' }) : el('div', {}))),
+        el('div', { class: 'pi', onclick: () => sub('story', s) }, el('b', {}, s.title), el('div', { class: 'note', style: 'margin:2px 0 0' }, `${s.slides.length} ta rasm${s.products ? ' · ' + s.products.name : ''}`)),
+        el('div', { class: 'qs' },
+          el('button', { onclick: () => move(i, -1), disabled: i === 0 }, '↑'),
+          el('button', { onclick: () => move(i, 1), disabled: i === list.length - 1 }, '↓')))));
+      paint();
       view.replaceChildren(
-        el('div', { class: 'note', style: 'margin:0 0 14px' }, "Istoriya qo'shilmasa, yangi mahsulotlar avtomatik istoriya bo'lib chiqadi."),
-        el('div', { class: 'sgrid' },
-          ...stories.map((s) => el('button', { class: 'story' + (s.active ? '' : ' seen'), onclick: () => sub('story', s) },
-            el('div', { class: 'ring' }, s.slides[0] ? el('img', { src: s.slides[0], alt: '' }) : el('div', {})), el('span', {}, s.title)))),
+        el('div', { class: 'note', style: 'margin:0 0 14px' }, "Tartibni ↑ ↓ bilan o'zgartiring — mijozlarda shu tartibda chiqadi. Istoriya bo'lmasa, yangi mahsulotlar avtomatik chiqadi."),
+        list.length ? box : el('div', { class: 'empty' }, "Istoriya yo'q"),
         el('button', { class: 'fab', onclick: () => sub('story', null) }, ico('plus'), 'Istoriya'));
     },
 
@@ -394,18 +436,20 @@
 
   // ---------- kartochkalar ----------
   function productRow(p) {
-    let stock = p.stock;
-    const val = el('span', { class: stock <= 5 ? 'low' : '' }, stock);
+    let stock = Number(p.stock);
+    const st = p.unit === 'kg' ? (Number(p.step) >= 0.5 ? Number(p.step) : 1) : 1;
+    const show = () => (p.unit === 'kg' ? String(stock).replace('.', ',') + ' kg' : stock);
+    const val = el('span', { class: stock <= 5 ? 'low' : '' }, show());
     let tmr;
     const change = (d) => {
-      stock = Math.max(0, stock + d); val.textContent = stock; val.className = stock <= 5 ? 'low' : '';
+      stock = Math.max(0, Math.round((stock + d * st) * 1000) / 1000); val.textContent = show(); val.className = stock <= 5 ? 'low' : '';
       try { TG.HapticFeedback.impactOccurred('light'); } catch (_) {}
       clearTimeout(tmr);
       tmr = setTimeout(async () => { try { await api('/products/' + p.id, { method: 'PATCH', body: { stock } }); p.stock = stock; } catch (e) { toast(errText(e.message), true); } }, 600);
     };
     return el('div', { class: 'prow' + (p.active ? '' : ' off') },
       p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', onclick: () => sub('product', p) }) : el('div', { class: 'noimg', onclick: () => sub('product', p) }, ico('cameraS')),
-      el('div', { class: 'pi', onclick: () => sub('product', p) }, el('b', {}, p.name), el('div', { class: 'pr' }, fmt(p.price))),
+      el('div', { class: 'pi', onclick: () => sub('product', p) }, el('b', {}, p.name), el('div', { class: 'pr' }, fmt(p.price), p.unit === 'kg' ? el('span', { style: 'color:var(--muted);font-weight:600' }, ' / kg') : null)),
       el('div', { class: 'qs' }, el('button', { onclick: () => change(-1) }, '−'), val, el('button', { onclick: () => change(1) }, '+')));
   }
 

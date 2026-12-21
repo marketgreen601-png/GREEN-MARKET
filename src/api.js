@@ -4,6 +4,7 @@ const express = require('express');
 const { z } = require('zod');
 const multer = require('multer');
 const { sniffImage } = require('./util');
+const cache = require('./cache');
 const { db, must } = require('./db');
 const { config } = require('./config');
 const { verifyInitData } = require('./telegram');
@@ -18,6 +19,13 @@ function httpError(status, code) {
   return Object.assign(new Error(code), { http: status });
 }
 
+const userCache = new Map(); // telegram_id -> { row, sig, at }
+const USER_TTL = 10 * 60_000;
+function rememberUser(row) {
+  const prev = userCache.get(row.telegram_id);
+  userCache.set(row.telegram_id, { row, sig: prev ? prev.sig : '', at: Date.now() });
+}
+
 async function auth(req, _res, next) {
   try {
     const h = req.get('authorization') || '';
@@ -25,6 +33,13 @@ async function auth(req, _res, next) {
     const v = verifyInitData(initData, config.botToken);
     if (!v) throw httpError(401, 'UNAUTHORIZED');
     const u = v.user;
+    const sig = [u.first_name, u.last_name, u.username, u.photo_url].join('|');
+    const hit = userCache.get(u.id);
+    if (hit && hit.sig === sig && Date.now() - hit.at < USER_TTL) {
+      if (hit.row.is_blocked) throw httpError(403, 'BLOCKED');
+      req.user = hit.row;
+      return next();
+    }
     const photo = typeof u.photo_url === 'string' && /^https:\/\/[a-z0-9.-]*t\.me\//i.test(u.photo_url) ? u.photo_url.slice(0, 500) : null;
     let row = must(await db().from('users').upsert({
       telegram_id: u.id,
@@ -39,6 +54,7 @@ async function auth(req, _res, next) {
     if (Date.now() - new Date(row.created_at).getTime() < 10_000 && /^ru/.test(u.language_code || '') && row.lang !== 'ru') {
       row = must(await db().from('users').update({ lang: 'ru' }).eq('telegram_id', u.id).select().single());
     }
+    userCache.set(u.id, { row, sig, at: Date.now() });
     if (row.is_blocked) throw httpError(403, 'BLOCKED');
     req.user = row;
     next();
@@ -47,7 +63,8 @@ async function auth(req, _res, next) {
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-const PRODUCT_FIELDS = 'id,category_id,name,description,barcode,price,stock,image_url';
+const PRODUCT_FIELDS = 'id,category_id,name,description,barcode,price,stock,image_url,unit,step';
+const nfix = (p) => (p ? { ...p, stock: Number(p.stock), step: Number(p.step) } : p);
 
 function userView(u) {
   return {
@@ -68,6 +85,7 @@ function router() {
       phone: phone.optional(),
     }).parse(req.body);
     const row = must(await db().from('users').update({ ...body, updated_at: new Date().toISOString() }).eq('telegram_id', req.user.telegram_id).select().single());
+    rememberUser(row);
     res.json({ user: userView(row) });
   }));
 
@@ -86,46 +104,43 @@ function router() {
     const { data } = db().storage.from('media').getPublicUrl(path);
     const url = `${data.publicUrl}?v=${Date.now()}`;
     const row = must(await db().from('users').update({ avatar_url: url }).eq('telegram_id', req.user.telegram_id).select().single());
+    rememberUser(row);
     res.json({ user: userView(row) });
   }));
 
   r.delete('/me/avatar', wrap(async (req, res) => {
     await db().storage.from('media').remove(['jpg', 'png', 'webp'].map((e) => `avatars/${req.user.telegram_id}.${e}`));
     const row = must(await db().from('users').update({ avatar_url: null }).eq('telegram_id', req.user.telegram_id).select().single());
+    rememberUser(row);
     res.json({ user: userView(row) });
   }));
 
-  r.get('/bootstrap', wrap(async (req, res) => {
-    const [settings, categories, banners, stories, wish] = await Promise.all([
+  // Katalogning umumiy qismi (hamma uchun bir xil) — 30 soniya keshlanadi
+  const publicCatalog = () => cache.memo('cat:public', 30_000, async () => {
+    const [settings, categories, banners, stories] = await Promise.all([
       getSettings(),
-      db().from('categories').select('id,name,subtitle').eq('active', true).order('sort').order('name'),
+      db().from('categories').select('id,name,subtitle,icon').eq('active', true).order('sort').order('name'),
       db().from('banners').select('id,image_url,title,link_category').eq('active', true).order('sort'),
-      db().from('stories').select('id,title,slides,product_id,products(id,name,price,stock,image_url,active)').eq('active', true).order('sort').order('created_at', { ascending: false }),
-      db().from('wishlist').select('product_id').eq('user_id', req.user.telegram_id),
+      db().from('stories').select('id,title,slides,product_id,products(id,name,price,stock,image_url,active,unit,step)').eq('active', true).order('sort').order('created_at', { ascending: false }),
     ]);
-
+    const pv = (p) => ({ id: p.id, name: p.name, price: p.price, stock: Number(p.stock), unit: p.unit, step: Number(p.step) });
     let storyList = (must(stories) || [])
-      .filter((s) => !s.products || s.products.active)
-      .map((s) => ({
-        id: s.id,
-        title: s.title,
-        slides: s.slides.length ? s.slides : (s.products?.image_url ? [s.products.image_url] : []),
-        product: s.products ? { id: s.products.id, name: s.products.name, price: s.products.price, stock: s.products.stock } : null,
+      .filter((st) => !st.products || st.products.active)
+      .map((st) => ({
+        id: st.id,
+        title: st.title,
+        slides: st.slides.length ? st.slides : (st.products?.image_url ? [st.products.image_url] : []),
+        product: st.products ? pv(st.products) : null,
       }))
-      .filter((s) => s.slides.length);
-
+      .filter((st) => st.slides.length);
     // Admin istoriya qo'shmagan bo'lsa — yangi mahsulotlardan avtomatik istoriyalar
     if (!storyList.length) {
-      const auto = must(await db().from('products').select('id,name,price,stock,image_url')
+      const auto = must(await db().from('products').select('id,name,price,stock,image_url,unit,step')
         .eq('active', true).gt('stock', 0).not('image_url', 'is', null)
         .order('created_at', { ascending: false }).limit(10));
-      storyList = auto.map((p) => ({
-        id: `auto-${p.id}`, title: p.name.slice(0, 24), slides: [p.image_url],
-        product: { id: p.id, name: p.name, price: p.price, stock: p.stock },
-      }));
+      storyList = auto.map((p) => ({ id: `auto-${p.id}`, title: p.name.slice(0, 24), slides: [p.image_url], product: pv(p) }));
     }
-
-    res.json({
+    return {
       store: {
         name: settings.store_name,
         support_phone: settings.support_phone,
@@ -137,13 +152,39 @@ function router() {
         store_lat: settings.store_lat,
         store_lng: settings.store_lng,
       },
-      user: userView(req.user),
       categories: must(categories),
       banners: must(banners),
       stories: storyList,
-      wishlist: must(wish).map((w) => w.product_id),
-    });
+    };
+  });
+
+  r.get('/bootstrap', wrap(async (req, res) => {
+    const [pub, wish, first] = await Promise.all([
+      publicCatalog(),
+      db().from('wishlist').select('product_id').eq('user_id', req.user.telegram_id),
+      // birinchi ekran mahsulotlari ham shu so'rovda keladi — bitta so'rov kam
+      listProducts({ limit: 300 }),
+    ]);
+    res.json({ ...pub, user: userView(req.user), wishlist: must(wish).map((w) => w.product_id), products: first });
   }));
+
+  function listProducts(q) {
+    const key = `cat:p:${q.category || ''}:${q.q || ''}:${q.ids || ''}:${q.offset || 0}:${q.limit || 60}`;
+    return cache.memo(key, 15_000, async () => {
+      let query = db().from('products').select(PRODUCT_FIELDS).eq('active', true);
+      if (q.category) query = query.eq('category_id', q.category);
+      if (q.ids) {
+        const ids = q.ids.split(',').filter((x) => uuid.safeParse(x).success).slice(0, 200);
+        query = query.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+      }
+      if (q.q) {
+        const safe = q.q.replace(/[%_,()\\]/g, ' ');
+        query = query.or(`name.ilike.%${safe}%,barcode.ilike.%${safe}%`);
+      }
+      const off = q.offset || 0;
+      return must(await query.order('sort').order('created_at', { ascending: false }).range(off, off + (q.limit || 60) - 1)).map(nfix);
+    });
+  }
 
   r.get('/products', wrap(async (req, res) => {
     const q = z.object({
@@ -151,32 +192,24 @@ function router() {
       q: z.string().trim().max(80).optional(),
       ids: z.string().max(4000).optional(),
       offset: z.coerce.number().int().min(0).max(10000).default(0),
+      limit: z.coerce.number().int().min(1).max(300).default(60),
     }).parse(req.query);
-    let query = db().from('products').select(PRODUCT_FIELDS).eq('active', true);
-    if (q.category) query = query.eq('category_id', q.category);
-    if (q.ids) {
-      const ids = q.ids.split(',').filter((x) => uuid.safeParse(x).success).slice(0, 200);
-      query = query.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
-    }
-    if (q.q) {
-      const safe = q.q.replace(/[%_,()\\]/g, ' ');
-      query = query.or(`name.ilike.%${safe}%,barcode.ilike.%${safe}%`);
-    }
-    const rows = must(await query.order('sort').order('created_at', { ascending: false }).range(q.offset, q.offset + 59));
-    res.json({ products: rows });
+    // savat uchun (ids) — har doim yangi qoldiq
+    const products = q.ids ? await (async () => { cache.clear(`cat:p:::${q.ids}`); return listProducts(q); })() : await listProducts(q);
+    res.json({ products });
   }));
 
   r.get('/products/:id', wrap(async (req, res) => {
     const id = uuid.parse(req.params.id);
     const p = must(await db().from('products').select(PRODUCT_FIELDS).eq('id', id).eq('active', true).maybeSingle());
     if (!p) throw httpError(404, 'NOT_FOUND');
-    res.json({ product: p });
+    res.json({ product: nfix(p) });
   }));
 
   // ---- Saralanganlar ----
   r.get('/wishlist', wrap(async (req, res) => {
     const rows = must(await db().from('wishlist').select(`product_id, products(${PRODUCT_FIELDS},active)`).eq('user_id', req.user.telegram_id).order('created_at', { ascending: false }));
-    res.json({ products: rows.map((w) => w.products).filter((p) => p && p.active) });
+    res.json({ products: rows.map((w) => w.products).filter((p) => p && p.active).map(nfix) });
   }));
   r.post('/wishlist/:id', wrap(async (req, res) => {
     const id = uuid.parse(req.params.id);
@@ -231,7 +264,7 @@ function router() {
   }));
 
   // ---- Buyurtma ----
-  const itemsSchema = z.array(z.object({ product_id: uuid, qty: z.number().int().min(1).max(999) })).min(1).max(100);
+  const itemsSchema = z.array(z.object({ product_id: uuid, qty: z.number().positive().max(999).transform((x) => Math.round(x * 1000) / 1000) })).min(1).max(100);
 
   async function resolveAddress(user, addressId) {
     const a = must(await db().from('addresses').select('*').eq('id', addressId).eq('user_id', user).maybeSingle());
@@ -241,7 +274,7 @@ function router() {
 
   function mergeItems(items) {
     const m = new Map();
-    for (const it of items) m.set(it.product_id, (m.get(it.product_id) || 0) + it.qty);
+    for (const it of items) m.set(it.product_id, Math.round(((m.get(it.product_id) || 0) + it.qty) * 1000) / 1000);
     return [...m].map(([product_id, qty]) => ({ product_id, qty }));
   }
 
@@ -293,6 +326,7 @@ function router() {
       throw error;
     }
 
+    cache.clear('cat:');
     if (body.payment === 'cash') notifyOrder(order.id);
     res.json({
       order: { id: order.id, number: order.number, total: order.total, status: order.status },
@@ -330,6 +364,7 @@ function router() {
       if (active.length) throw httpError(409, 'PAYMENT_IN_PROGRESS');
     }
     must(await db().rpc('cancel_order', { p_order: id }));
+    cache.clear('cat:');
     res.json({ ok: true });
   }));
 

@@ -17,6 +17,7 @@ const { tg, verifyInitData, safeEqualStr } = require('./telegram');
 const { loadOrderFull, notifyStatus, adminKeyboard, orderText, STATUS_UZ } = require('./orders');
 const { httpError } = require('./api');
 const { sniffImage } = require('./util');
+const cache = require('./cache');
 
 const MAX_FAILS = 5;
 const LOCK_MIN = 30;
@@ -27,8 +28,10 @@ async function getSession(id) {
   const { data } = await db().from('admin_sessions').select('*').eq('telegram_id', id).maybeSingle();
   return data;
 }
+const getSessionCached = (id) => cache.memo(`adm:s:${id}`, 60_000, () => getSession(id));
 async function saveSession(id, patch) {
   must(await db().from('admin_sessions').upsert({ telegram_id: id, ...patch, updated_at: new Date().toISOString() }));
+  cache.clear(`adm:s:${id}`);
 }
 const sessionValid = (s) => s && s.authed_until && new Date(s.authed_until) > new Date();
 
@@ -211,8 +214,8 @@ async function adminAuth(req, _res, next) {
     const initData = h.startsWith('tma ') ? h.slice(4) : '';
     const v = verifyInitData(initData, config.adminBotToken, 12 * 3600);
     if (!v || !isAdmin(v.user.id)) throw httpError(401, 'UNAUTHORIZED');
-    const s = await getSession(v.user.id);
-    if (!sessionValid(s)) throw httpError(401, 'SESSION_EXPIRED');
+    const s = await getSessionCached(v.user.id);
+    if (!sessionValid(s)) { cache.clear(`adm:s:${v.user.id}`); throw httpError(401, 'SESSION_EXPIRED'); }
     req.admin = v.user.id;
     next();
   } catch (e) { next(e); }
@@ -226,6 +229,10 @@ const now = () => new Date().toISOString();
 function router() {
   const r = express.Router();
   r.use(adminAuth);
+  r.use((req, res, next) => {
+    if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400) cache.clear('cat:'); });
+    next();
+  });
   const json = express.json({ limit: '64kb' });
 
   r.get('/me', (req, res) => res.json({ id: req.admin }));
@@ -290,7 +297,9 @@ function router() {
     description: z.string().trim().max(2000).optional().nullable(),
     barcode: z.string().trim().max(32).optional().nullable(),
     price: z.number().int().min(1).max(1_000_000_000),
-    stock: z.number().int().min(0).max(1_000_000),
+    stock: z.number().min(0).max(1_000_000),
+    unit: z.enum(['pcs', 'kg']).default('pcs'),
+    step: z.number().positive().max(100).default(1),
     image_url: url.optional().nullable(),
     ikpu_code: z.string().trim().regex(/^\d{17}$/, 'MXIK 17 raqam').optional().nullable().or(z.literal('')),
     package_code: z.string().trim().max(32).optional().nullable(),
@@ -313,15 +322,20 @@ function router() {
     if (!row) throw httpError(404, 'NOT_FOUND');
     res.json({ product: row });
   }));
+  const normProduct = (p) => {
+    if (p.unit === 'pcs') { p.step = 1; p.stock = Math.floor(p.stock); }
+    p.stock = Math.round(p.stock * 1000) / 1000;
+    return p;
+  };
   r.post('/products', json, wrap(async (req, res) => {
-    const p = prodSchema.parse(req.body);
+    const p = normProduct(prodSchema.parse(req.body));
     if (p.ikpu_code === '') p.ikpu_code = null;
     const row = must(await db().from('products').insert(p).select().single());
     await audit(req.admin, 'product.create', { id: row.id, name: row.name });
     res.json({ product: row });
   }));
   r.put('/products/:id', json, wrap(async (req, res) => {
-    const p = prodSchema.parse(req.body);
+    const p = normProduct(prodSchema.parse(req.body));
     if (p.ikpu_code === '') p.ikpu_code = null;
     const row = must(await db().from('products').update({ ...p, updated_at: now() }).eq('id', uuid.parse(req.params.id)).select().single());
     await audit(req.admin, 'product.update', { id: row.id });
@@ -330,7 +344,7 @@ function router() {
   // tezkor o'zgartirish: faqat soni, narxi yoki sotuvdaligi
   r.patch('/products/:id', json, wrap(async (req, res) => {
     const p = z.object({
-      stock: z.number().int().min(0).max(1_000_000).optional(),
+      stock: z.number().min(0).max(1_000_000).optional(),
       price: z.number().int().min(1).max(1_000_000_000).optional(),
       active: z.boolean().optional(),
     }).strict().parse(req.body);
@@ -356,6 +370,33 @@ function router() {
   r.get('/stories', wrap(async (_req, res) => res.json({ stories: must(await db().from('stories').select('*, products(name)').order('sort').order('created_at', { ascending: false })) })));
   r.post('/stories', json, wrap(async (req, res) => res.json({ story: must(await db().from('stories').insert(storySchema.parse(req.body)).select().single()) })));
   r.put('/stories/:id', json, wrap(async (req, res) => res.json({ story: must(await db().from('stories').update(storySchema.parse(req.body)).eq('id', uuid.parse(req.params.id)).select().single()) })));
+  r.post('/stories/reorder', json, wrap(async (req, res) => {
+    const { ids } = z.object({ ids: z.array(uuid).max(200) }).parse(req.body);
+    await Promise.all(ids.map((id, i) => db().from('stories').update({ sort: i }).eq('id', id)));
+    res.json({ ok: true });
+  }));
+  r.delete('/demo', wrap(async (req, res) => {
+    // demo ma'lumotlarni o'chirish (buyurtmalar tarixi saqlanadi)
+    must(await db().from('stories').delete().eq('is_demo', true));
+    must(await db().from('banners').delete().eq('is_demo', true));
+    must(await db().from('products').update({ active: false }).eq('is_demo', true));
+    const { data: used } = await db().from('order_items').select('product_id').not('product_id', 'is', null);
+    const keep = new Set((used || []).map((x) => x.product_id));
+    const { data: demo } = await db().from('products').select('id').eq('is_demo', true);
+    const del = (demo || []).map((x) => x.id).filter((id) => !keep.has(id));
+    if (del.length) must(await db().from('products').delete().in('id', del));
+    const { data: dcats } = await db().from('categories').select('id').eq('is_demo', true);
+    for (const c of dcats || []) {
+      const { data: left } = await db().from('products').select('id').eq('category_id', c.id).eq('active', true).limit(1);
+      if (!left || !left.length) await db().from('categories').delete().eq('id', c.id);
+    }
+    await audit(req.admin, 'demo.delete', {});
+    res.json({ ok: true });
+  }));
+  r.get('/demo', wrap(async (_req, res) => {
+    const { count } = await db().from('products').select('id', { count: 'exact', head: true }).eq('is_demo', true).eq('active', true);
+    res.json({ products: count || 0 });
+  }));
   r.delete('/stories/:id', wrap(async (req, res) => { must(await db().from('stories').delete().eq('id', uuid.parse(req.params.id))); res.json({ ok: true }); }));
 
   // ---- Bannerlar ----

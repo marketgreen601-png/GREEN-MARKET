@@ -2,6 +2,7 @@
 const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
+const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const { ZodError } = require('zod');
 
@@ -13,6 +14,7 @@ const admin = require('./admin');
 const payme = require('./payme');
 const { handleCustomerUpdate, setupBots } = require('./bots');
 const { receiptPage } = require('./receipt');
+const cache = require('./cache');
 
 const app = express();
 app.disable('x-powered-by');
@@ -38,6 +40,8 @@ app.use(helmet({
   frameguard: false, // Telegram Web ichida ochilishi uchun (frame-ancestors bilan cheklangan)
   hsts: { maxAge: 31536000, includeSubDomains: true },
 }));
+
+app.use(compression({ threshold: 1024 }));
 
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
@@ -68,8 +72,10 @@ app.use('/api', apiLimiter, api.router());
 app.get('/r/:token', rateLimit({ windowMs: 60_000, limit: 60 }), (req, res, next) => receiptPage(req, res).catch(next));
 
 // ---- Statik fayllar ----
+// JS/CSS versiyali (?v=...) — uzoq keshlanadi; HTML har doim yangi
 app.use(express.static(path.join(__dirname, '..', 'public'), {
-  maxAge: '1h',
+  maxAge: '30d',
+  immutable: true,
   setHeaders: (res, p) => { if (p.endsWith('.html')) res.set('Cache-Control', 'no-cache'); },
 }));
 
@@ -90,7 +96,7 @@ async function sweep() {
     const { data: stale } = await db().from('orders').select('id').eq('status', 'awaiting_payment').lt('created_at', cutoff).limit(100);
     for (const o of stale || []) {
       const { data: tx } = await db().from('payme_transactions').select('id').eq('order_id', o.id).in('state', [1, 2]).limit(1);
-      if (!tx || !tx.length) await db().rpc('cancel_order', { p_order: o.id });
+      if (!tx || !tx.length) { await db().rpc('cancel_order', { p_order: o.id }); cache.clear('cat:'); }
     }
   } catch (e) {
     console.warn('[sweep]', e.message);

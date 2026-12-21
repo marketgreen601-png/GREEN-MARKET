@@ -100,7 +100,12 @@
     query: '',
     seenStories: new Set(store.get('seen', [])),
   };
-  const cartCount = () => Object.values(S.cart).reduce((a, b) => a + b, 0);
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const stepOf = (p) => (p.unit === 'kg' ? Number(p.step) || 0.5 : 1);
+  const qtyLabel = (p, q) => (p.unit === 'kg' ? `${String(r3(q)).replace('.', ',')} kg` : t('pcs', { n: q }));
+  const lineSum = (p, q) => Math.round(p.price * q);
+  // savat belgisi: nechta xil mahsulot
+  const cartCount = () => Object.keys(S.cart).length;
   function saveCart() {
     store.set('cart', S.cart);
     const c = cartCount();
@@ -108,8 +113,9 @@
     $('#cartCnt').classList.toggle('hidden', !c);
   }
   function setQty(p, qty) {
-    const max = p.stock ?? 999;
-    qty = Math.max(0, Math.min(qty, max));
+    const max = Number(p.stock ?? 999);
+    qty = r3(Math.max(0, Math.min(qty, max)));
+    if (qty > 0 && qty < stepOf(p)) qty = 0;
     if (qty === 0) delete S.cart[p.id]; else S.cart[p.id] = qty;
     saveCart();
     try { TG && TG.HapticFeedback && TG.HapticFeedback.impactOccurred('light'); } catch (_) {}
@@ -167,12 +173,13 @@
       if (p.stock <= 0) {
         action.replaceChildren(el('button', { class: 'add', disabled: true, html: ICON.plus }));
       } else if (!q) {
-        action.replaceChildren(el('button', { class: 'add', html: ICON.plus, 'aria-label': t('add_to_cart'), onclick: (e) => { e.stopPropagation(); setQty(p, 1); toast(t('added')); paint(); } }));
+        action.replaceChildren(el('button', { class: 'add', html: ICON.plus, 'aria-label': t('add_to_cart'), onclick: (e) => { e.stopPropagation(); setQty(p, stepOf(p)); toast(t('added')); paint(); } }));
       } else {
-        action.replaceChildren(el('div', { class: 'qtymini', onclick: (e) => e.stopPropagation() },
-          el('button', { onclick: () => { setQty(p, q - 1); paint(); } }, '−'),
-          el('span', {}, q),
-          el('button', { onclick: () => { if (q >= p.stock) toast(t('no_more'), true); setQty(p, q + 1); paint(); } }, '+')));
+        const st = stepOf(p);
+        action.replaceChildren(el('div', { class: 'qtymini' + (p.unit === 'kg' ? ' kg' : ''), onclick: (e) => e.stopPropagation() },
+          el('button', { onclick: () => { setQty(p, q - st); paint(); } }, '−'),
+          el('span', {}, p.unit === 'kg' ? String(r3(q)).replace('.', ',') : q),
+          el('button', { onclick: () => { if (q + st > p.stock) toast(t('no_more'), true); setQty(p, q + st); paint(); } }, '+')));
       }
     };
     paint();
@@ -180,22 +187,22 @@
     return el('div', { class: 'card', onclick: () => openProduct(p) },
       el('div', { class: 'img' }, p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy' }) : null, heart),
       el('div', { class: 'body' },
-        el('div', { class: 'meta' }, el('span', {}, p.barcode || ''), el('span', { class: 'left' }, p.stock > 0 ? (p.stock <= 50 ? t('left', { n: p.stock }) : '') : t('sold_out'))),
+        el('div', { class: 'meta' }, el('span', {}, p.unit === 'kg' ? t('by_weight') : (p.barcode || '')), el('span', { class: 'left' }, p.stock > 0 ? (p.stock <= (p.unit === 'kg' ? 5 : 20) ? t(p.unit === 'kg' ? 'left_kg' : 'left', { n: r3(p.stock) }) : '') : t('sold_out'))),
         el('div', { class: 'name' }, p.name),
-        el('div', { class: 'bottom' }, el('div', { class: 'price' }, el('small', {}, t('price')), el('b', {}, fmt(p.price))), action)));
+        el('div', { class: 'bottom' }, el('div', { class: 'price' }, el('small', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', {}, fmt(p.price))), action)));
   }
 
   function openProduct(p) {
     const bg = el('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } });
     const btn = el('button', { class: 'btn', disabled: p.stock <= 0 }, p.stock > 0 ? t('add_to_cart') : t('sold_out'));
-    btn.addEventListener('click', () => { setQty(p, (S.cart[p.id] || 0) + 1); toast(t('added')); bg.remove(); });
+    btn.addEventListener('click', () => { setQty(p, (S.cart[p.id] || 0) + stepOf(p)); toast(t('added')); bg.remove(); });
     bg.append(el('div', { class: 'sheet' },
       el('div', { class: 'pimg' }, p.image_url ? el('img', { src: p.image_url, alt: '' }) : null),
       el('div', { class: 'pbody' },
         el('h2', {}, p.name),
         p.description ? el('p', { style: 'color:var(--muted);line-height:1.5;margin:0 0 12px' }, p.description) : null,
-        el('div', { class: 'row' }, el('span', {}, t('price')), el('b', { style: 'font-size:20px' }, fmt(p.price))),
-        el('div', { class: 'row', style: 'margin-bottom:16px' }, el('span', {}, t('in_stock')), el('span', { class: 'v' }, p.stock > 0 ? t('pcs', { n: p.stock }) : t('none'))),
+        el('div', { class: 'row' }, el('span', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', { style: 'font-size:20px' }, fmt(p.price))),
+        el('div', { class: 'row', style: 'margin-bottom:16px' }, el('span', {}, t('in_stock')), el('span', { class: 'v' }, p.stock > 0 ? qtyLabel(p, p.stock) : t('none'))),
         btn)));
     document.body.append(bg);
   }
@@ -244,7 +251,7 @@
           el('div', { class: 'pi' }, el('div', {}, p.name), el('b', {}, fmt(p.price))),
           el('button', {
             class: 'btn', disabled: p.stock <= 0,
-            onclick: (e) => { e.stopPropagation(); setQty(p, (S.cart[p.id] || 0) + 1); toast(t('added')); },
+            onclick: (e) => { e.stopPropagation(); setQty(p, (S.cart[p.id] || 0) + stepOf(p)); toast(t('added')); },
           }, icon('cart'), p.stock > 0 ? t('buy') : t('sold_out')));
       } else pcard.classList.add('hidden');
       started = performance.now(); elapsed = 0;
@@ -301,6 +308,10 @@
   }
 
   route(/^\/$/, async () => {
+    if (!S.query && !S.category && !S.firstProducts && (!S.homeAt || Date.now() - S.homeAt > 60_000)) {
+      try { S.homeProducts = (await api('/products?limit=300')).products; } catch (_) { /* eski ro'yxat qoladi */ }
+      S.homeAt = Date.now();
+    }
     setTab('home'); backButton(false); $('#top').classList.remove('hidden'); renderChips();
     const cat = S.boot.categories.find((c) => c.id === S.category);
     const grid = el('div', { class: 'grid' });
@@ -313,6 +324,23 @@
         class: 'banner',
         onclick: () => { if (b.link_category) { S.category = b.link_category; go('#/'); } },
       }, el('img', { src: b.image_url, alt: b.title || '' })))));
+    }
+    // Bosh sahifa: har bir turkum alohida bo'lim (supermarket uslubida)
+    if (!S.query && !S.category && (S.firstProducts || S.homeProducts)) {
+      const all = S.firstProducts || S.homeProducts; S.homeProducts = all; S.firstProducts = null;
+      const byCat = new Map();
+      for (const p of all) { const k = p.category_id || '_'; if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(p); }
+      const sections = [...S.boot.categories.map((c) => [c, byCat.get(c.id)]), [{ id: null, name: t('all_products') }, byCat.get('_')]]
+        .filter(([, list]) => list && list.length)
+        .map(([c, list]) => el('section', { class: 'sec' },
+          el('div', { class: 'sec-h' },
+            el('div', {}, el('h2', {}, c.name), c.subtitle ? el('p', {}, c.subtitle) : null),
+            c.id ? el('button', { class: 'sec-all', onclick: () => { S.category = c.id; go('#/'); } }, t('see_all'), el('span', { html: ICON.chev })) : null),
+          el('div', { class: 'hrow' }, ...list.slice(0, 12).map(productCard))));
+      parts.push(...(sections.length ? sections : [el('div', { class: 'empty' }, el('h3', {}, t('nothing_found')))]));
+      view.replaceChildren(...parts);
+      renderStoriesRow();
+      return;
     }
     parts.push(el('div', { class: 'cat-head' },
       el('small', {}, S.query ? t('search_k') : t('category')),
@@ -344,7 +372,7 @@
     const { products } = await api('/products?ids=' + ids.join(','));
     const alive = new Set(products.map((p) => p.id));
     for (const id of ids) if (!alive.has(id)) delete S.cart[id];
-    for (const p of products) { S.products.set(p.id, p); if (S.cart[p.id] > p.stock) S.cart[p.id] = p.stock; if (!S.cart[p.id]) delete S.cart[p.id]; }
+    for (const p of products) { S.products.set(p.id, p); if (S.cart[p.id] > p.stock) S.cart[p.id] = r3(p.stock); if (p.unit !== 'kg') S.cart[p.id] = Math.floor(S.cart[p.id] || 0); if (!S.cart[p.id]) delete S.cart[p.id]; }
     saveCart();
     return products.filter((p) => S.cart[p.id]);
   }
@@ -362,21 +390,21 @@
     const draw = () => {
       const list = items.filter((p) => S.cart[p.id]);
       if (!list.length) return render();
-      const sub = list.reduce((a, p) => a + p.price * S.cart[p.id], 0);
-      const n = list.reduce((a, p) => a + S.cart[p.id], 0);
+      const sub = list.reduce((a, p) => a + lineSum(p, S.cart[p.id]), 0);
+      const n = list.length;
       view.replaceChildren(
         el('div', { class: 'page-title' }, t('cart_n', { n })),
         ...list.map((p) => el('div', { class: 'citem' },
           p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('img', { alt: '' }),
           el('div', { class: 'info' },
             el('div', { class: 't' }, p.name),
-            el('div', { class: 'u' }, t('per_unit', { p: fmt(p.price) })),
+            el('div', { class: 'u' }, t(p.unit === 'kg' ? 'per_kg' : 'per_unit', { p: fmt(p.price) })),
             el('div', { class: 'ctrl' },
               el('div', { class: 'stepper' },
-                el('button', { onclick: () => { setQty(p, S.cart[p.id] - 1); draw(); } }, '−'),
-                el('span', {}, S.cart[p.id]),
-                el('button', { onclick: () => { if (S.cart[p.id] >= p.stock) toast(t('no_more'), true); setQty(p, S.cart[p.id] + 1); draw(); } }, '+')),
-              el('b', {}, fmt(p.price * S.cart[p.id])),
+                el('button', { onclick: () => { setQty(p, S.cart[p.id] - stepOf(p)); draw(); } }, '−'),
+                el('span', {}, p.unit === 'kg' ? qtyLabel(p, S.cart[p.id]) : S.cart[p.id]),
+                el('button', { onclick: () => { if (S.cart[p.id] + stepOf(p) > p.stock) toast(t('no_more'), true); setQty(p, S.cart[p.id] + stepOf(p)); draw(); } }, '+')),
+              el('b', {}, fmt(lineSum(p, S.cart[p.id]))),
               el('button', { class: 'trash', html: ICON.trash, 'aria-label': t('removed'), onclick: () => { setQty(p, 0); toast(t('removed')); draw(); } }))))),
         el('div', { class: 'box' },
           el('h3', {}, t('summary')),
@@ -430,7 +458,7 @@
     });
 
     function draw() {
-      const n = items.reduce((a, p) => a + S.cart[p.id], 0);
+      const n = items.length;
       const ok = quote && !quote.error;
       submit.textContent = payment === 'payme' ? t('pay_payme') : t('place_order');
       submit.disabled = !ok;
@@ -505,7 +533,7 @@
           ...[[t('step_pay'), 0], [t('step_new'), 1], [t('step_work'), 2], [t('step_done'), 3]].map(([tx, i]) => el('div', { class: 'step' + (i <= stepIdx ? ' on' : '') }, el('i', {}, i + 1), tx))) : null),
       actions,
       el('div', { class: 'box' }, el('h3', {}, t('products')),
-        ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} × ${it.qty}`), el('span', { class: 'v' }, fmt(it.price * it.qty)))),
+        ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} — ${qtyLabel(it, Number(it.qty))}`), el('span', { class: 'v' }, fmt(lineSum(it, Number(it.qty)))))),
         el('div', { class: 'row' }, el('span', {}, t('delivery')), el('span', { class: 'v' }, o.delivery_fee ? fmt(o.delivery_fee) : t('free'))),
         el('div', { class: 'row total' }, el('span', {}, t('total')), el('span', { class: 'v' }, fmt(o.total))),
         el('div', { class: 'row' }, el('span', {}, t('payment')), el('span', { class: 'v' }, (o.payment_method === 'payme' ? 'Payme' : t('cash_short')) + ' · ' + t('ps_' + o.payment_status)))),
@@ -823,6 +851,7 @@
     }
     document.title = S.boot.store.name;
     S.wish = new Set(S.boot.wishlist);
+    S.firstProducts = S.boot.products || null; S.homeAt = Date.now();
     saveCart();
     render();
   }

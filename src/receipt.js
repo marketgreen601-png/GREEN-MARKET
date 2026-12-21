@@ -3,7 +3,7 @@ const QRCode = require('qrcode');
 const { z } = require('zod');
 const { db } = require('./db');
 const { config } = require('./config');
-const { escapeHtml: h, fmt, STATUS_UZ, PAY_UZ, receiptUrl } = require('./orders');
+const { escapeHtml: h, fmt, STATUS_UZ, PAY_UZ, receiptUrl, qtyText, lineTotal } = require('./orders');
 
 async function receiptPage(req, res) {
   const token = z.string().uuid().safeParse(req.params.token);
@@ -18,7 +18,7 @@ async function receiptPage(req, res) {
   const pay = `${o.payment_method === 'payme' ? 'Payme' : 'Naqd'} / ${PAY_UZ[o.payment_status]}`;
 
   const rows = (items || []).map((it) => `
-    <div class="row item"><div><b>${h(it.title)}</b><small>${h(it.barcode || '')} ×${it.qty}</small></div><b>${fmt(it.price * it.qty)}</b></div>`).join('');
+    <div class="row item"><div><b>${h(it.title)}</b><small>${h(it.barcode || '')} · ${h(qtyText(it.qty, it.unit))} × ${fmt(it.price)}</small></div><b>${fmt(lineTotal(it.price, it.qty))}</b></div>`).join('');
 
   res.set('Cache-Control', 'no-store');
   res.type('html').send(`<!doctype html><html lang="uz"><head><meta charset="utf-8">

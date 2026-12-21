@@ -10,6 +10,7 @@ const { db, must, audit } = require('./db');
 const { config } = require('./config');
 const { safeEqualStr } = require('./telegram');
 const { loadOrderFull, notifyOrder } = require('./orders');
+const cache = require('./cache');
 
 const TIMEOUT_MS = 43_200_000; // 12 soat
 
@@ -94,10 +95,12 @@ async function buildDetail(order) {
   const detail = {
     receipt_type: 0,
     items: full.items.map((it) => {
+      // kilogramli mahsulot: bitta pozitsiya, narx = jami summa, nomida og'irligi
+      const kg = it.unit === 'kg' || !Number.isInteger(Number(it.qty));
       const item = {
-        title: it.title.slice(0, 128),
-        price: Number(it.price) * 100,
-        count: it.qty,
+        title: (kg ? `${it.title} (${Number(it.qty)} kg)` : it.title).slice(0, 128),
+        price: kg ? Math.round(Number(it.price) * Number(it.qty)) * 100 : Number(it.price) * 100,
+        count: kg ? 1 : Number(it.qty),
         code: it.ikpu_code || '',
         package_code: it.package_code || '',
         vat_percent: it.vat_percent,
@@ -118,7 +121,7 @@ async function expireTx(tx) {
   must(await db().from('payme_transactions')
     .update({ state: -1, reason: 4, cancel_time: now })
     .eq('id', tx.id).eq('state', 1));
-  await db().rpc('cancel_order', { p_order: tx.order_id });
+  await db().rpc('cancel_order', { p_order: tx.order_id }); cache.clear('cat:');
 }
 
 const methods = {
@@ -198,7 +201,7 @@ const methods = {
     if (tx.state === 1) {
       const now = Date.now();
       must(await db().from('payme_transactions').update({ state: -1, reason: r, cancel_time: now }).eq('id', tx.id));
-      await db().rpc('cancel_order', { p_order: tx.order_id });
+      await db().rpc('cancel_order', { p_order: tx.order_id }); cache.clear('cat:');
       await audit(null, 'payme.cancel', { id, reason: r, state: -1 });
       return { transaction: tx.id, cancel_time: now, state: -1 };
     }
@@ -208,7 +211,7 @@ const methods = {
       const now = Date.now();
       must(await db().from('payme_transactions').update({ state: -2, reason: r, cancel_time: now }).eq('id', tx.id));
       must(await db().from('orders').update({ payment_status: 'refunded', updated_at: new Date().toISOString() }).eq('id', tx.order_id));
-      await db().rpc('cancel_order', { p_order: tx.order_id });
+      await db().rpc('cancel_order', { p_order: tx.order_id }); cache.clear('cat:');
       await audit(null, 'payme.cancel', { id, reason: r, state: -2 });
       return { transaction: tx.id, cancel_time: now, state: -2 };
     }

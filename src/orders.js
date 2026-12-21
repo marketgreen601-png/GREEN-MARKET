@@ -2,6 +2,7 @@
 const { db, must } = require('./db');
 const { config } = require('./config');
 const { tg } = require('./telegram');
+const cache = require('./cache');
 
 const STATUS_UZ = {
   awaiting_payment: "To'lov kutilmoqda",
@@ -31,8 +32,16 @@ async function userLang(id) {
 const fmt = (n) => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
 
 async function getSettings() {
-  return must(await db().from('settings').select('*').eq('id', 1).single());
+  return cache.memo('cat:settings', 30_000, async () => must(await db().from('settings').select('*').eq('id', 1).single()));
 }
+
+// miqdorni ko'rsatish: 1.5 kg yoki 3 ta
+const qtyText = (qty, unit, lang = 'uz') => {
+  const q = Number(qty);
+  const n = Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000);
+  return unit === 'kg' ? `${n} kg` : (lang === 'ru' ? `${n} шт` : `${n} ta`);
+};
+const lineTotal = (price, qty) => Math.round(Number(price) * Number(qty));
 
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -62,14 +71,15 @@ function deliveryQuote(settings, address, subtotal) {
 /** Savatdagi mahsulotlarni bazadan narxlaydi (mijoz yuborgan narxga ishonilmaydi). */
 async function priceItems(items) {
   const ids = [...new Set(items.map((i) => i.product_id))];
-  const rows = must(await db().from('products').select('id,price,stock,active,name').in('id', ids));
+  const rows = must(await db().from('products').select('id,price,stock,active,name,unit,step').in('id', ids));
   const map = new Map(rows.map((r) => [r.id, r]));
   let subtotal = 0;
   for (const it of items) {
     const p = map.get(it.product_id);
     if (!p || !p.active) throw Object.assign(new Error('PRODUCT_NOT_FOUND'), { http: 400 });
-    if (p.stock < it.qty) throw Object.assign(new Error(`OUT_OF_STOCK:${p.name}`), { http: 409 });
-    subtotal += Number(p.price) * it.qty;
+    if (p.unit === 'pcs' && !Number.isInteger(it.qty)) throw Object.assign(new Error('BAD_QTY'), { http: 400 });
+    if (Number(p.stock) < it.qty) throw Object.assign(new Error(`OUT_OF_STOCK:${p.name}`), { http: 409 });
+    subtotal += lineTotal(p.price, it.qty);
   }
   return subtotal;
 }
@@ -113,7 +123,7 @@ function orderText(o, forAdmin = false, lang = 'uz') {
     lines.push(`Mijoz: ${escapeHtml(o.address?.name || '')} ${escapeHtml(o.address?.phone || '')}`);
     if (o.items) {
       lines.push('');
-      for (const it of o.items) lines.push(`• ${escapeHtml(it.title)} × ${it.qty} = ${fmt(it.price * it.qty)}`);
+      for (const it of o.items) lines.push(`• ${escapeHtml(it.title)} — ${qtyText(it.qty, it.unit)} = ${fmt(lineTotal(it.price, it.qty))}`);
       if (Number(o.delivery_fee) > 0) lines.push(`• Yetkazib berish = ${fmt(o.delivery_fee)}`);
     }
     if (o.comment) lines.push('', `Izoh: ${escapeHtml(o.comment)}`);
@@ -182,6 +192,6 @@ async function notifyStatus(o) {
 }
 
 module.exports = {
-  STATUS_UZ, PAY_UZ, fmt, escapeHtml, getSettings, deliveryQuote, priceItems,
+  STATUS_UZ, PAY_UZ, fmt, qtyText, lineTotal, escapeHtml, getSettings, deliveryQuote, priceItems,
   paymeCheckoutUrl, receiptUrl, loadOrderFull, notifyOrder, notifyStatus, adminKeyboard, orderText, userLang,
 };

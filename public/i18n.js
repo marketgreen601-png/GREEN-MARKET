@@ -4,9 +4,9 @@ window.I18N = {
   uz: {
     search: 'Mahsulotlar va turkumlar izlash',
     tab_home: 'Bosh sahifa', tab_cart: 'Savat', tab_wish: 'Saralangan', tab_profile: 'Profil',
-    stories: 'Istoriyalar', all: 'Hammasi', category: 'Turkum', search_k: 'Qidiruv', all_products: 'Barcha mahsulotlar',
+    stories: 'Istoriyalar', see_all: 'Hammasi', all: 'Hammasi', category: 'Turkum', search_k: 'Qidiruv', all_products: 'Barcha mahsulotlar',
     nothing_found: 'Hech narsa topilmadi', try_other: "Boshqa so'z bilan qidirib ko'ring",
-    price: 'NARX', left: '{n} ta qoldi', sold_out: 'Tugagan', in_stock: 'Omborda', pcs: '{n} ta', none: "Yo'q",
+    price: 'NARX', price_kg: 'NARX / 1 KG', by_weight: 'Tarozida', left_kg: '{n} kg qoldi', per_kg: '{p} / kg', left: '{n} ta qoldi', sold_out: 'Tugagan', in_stock: 'Omborda', pcs: '{n} ta', none: "Yo'q",
     add_to_cart: "Savatga qo'shish", added: "Savatga qo'shildi", removed: 'Olib tashlandi', no_more: 'Omborda boshqa qolmagan',
     wish_added: "Saralanganlarga qo'shildi", wish_removed: 'Saralanganlardan olib tashlandi',
     buy: 'Sotib olish', close: 'Yopish', sum: "so'm",
@@ -48,9 +48,9 @@ window.I18N = {
   ru: {
     search: 'Поиск товаров и категорий',
     tab_home: 'Главная', tab_cart: 'Корзина', tab_wish: 'Избранное', tab_profile: 'Профиль',
-    stories: 'Истории', all: 'Все', category: 'Категория', search_k: 'Поиск', all_products: 'Все товары',
+    stories: 'Истории', see_all: 'Все', all: 'Все', category: 'Категория', search_k: 'Поиск', all_products: 'Все товары',
     nothing_found: 'Ничего не найдено', try_other: 'Попробуйте другой запрос',
-    price: 'ЦЕНА', left: 'Осталось {n} шт', sold_out: 'Нет в наличии', in_stock: 'На складе', pcs: '{n} шт', none: 'Нет',
+    price: 'ЦЕНА', price_kg: 'ЦЕНА / 1 КГ', by_weight: 'Весовой', left_kg: 'Осталось {n} кг', per_kg: '{p} / кг', left: 'Осталось {n} шт', sold_out: 'Нет в наличии', in_stock: 'На складе', pcs: '{n} шт', none: 'Нет',
     add_to_cart: 'В корзину', added: 'Добавлено в корзину', removed: 'Удалено', no_more: 'Больше нет на складе',
     wish_added: 'Добавлено в избранное', wish_removed: 'Удалено из избранного',
     buy: 'Купить', close: 'Закрыть', sum: 'сум',

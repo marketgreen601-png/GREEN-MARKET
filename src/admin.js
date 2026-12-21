@@ -37,15 +37,33 @@ async function send(chatId, text, extra = {}) {
   return tg(config.adminBotToken, 'sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...extra });
 }
 
+// Eslatma: pastki (reply) klaviaturadagi web_app tugmasi mini ilovaga initData bermaydi,
+// shuning uchun panel faqat inline tugma va menyu tugmasi orqali ochiladi.
+const panelUrl = () => `${config.publicUrl}/admin.html`;
+
 function panelKeyboard() {
   return {
-    keyboard: [
-      [{ text: '🛠 Admin panel', web_app: { url: `${config.publicUrl}/admin.html` } }],
-      [{ text: '📦 Yangi buyurtmalar' }, { text: '🚪 Chiqish' }],
-    ],
+    keyboard: [[{ text: '📦 Yangi buyurtmalar' }, { text: '🚪 Chiqish' }]],
     resize_keyboard: true,
     is_persistent: true,
   };
+}
+
+function panelInline() {
+  return { inline_keyboard: [[{ text: '🛠 Admin panelni ochish', web_app: { url: panelUrl() } }]] };
+}
+
+async function setAdminMenu(chatId, on) {
+  await tg(config.adminBotToken, 'setChatMenuButton', {
+    chat_id: chatId,
+    menu_button: on ? { type: 'web_app', text: 'Admin panel', web_app: { url: panelUrl() } } : { type: 'commands' },
+  });
+}
+
+async function sendPanel(id, text) {
+  await send(id, text, { reply_markup: panelKeyboard() });
+  await send(id, '👇 Panelni ochish uchun bosing (yoki chap pastdagi "Admin panel" tugmasi):', { reply_markup: panelInline() });
+  await setAdminMenu(id, true);
 }
 
 async function handleAdminUpdate(update) {
@@ -81,7 +99,7 @@ async function handleAdminUpdate(update) {
       const until = new Date(Date.now() + config.adminSessionHours * 3600_000);
       await saveSession(id, { authed_until: until.toISOString(), failed_attempts: 0, locked_until: null, awaiting_password: false });
       await audit(id, 'admin.login', {});
-      await send(id, `✅ Xush kelibsiz! Sessiya ${config.adminSessionHours} soat amal qiladi.`, { reply_markup: panelKeyboard() });
+      await sendPanel(id, `✅ Xush kelibsiz! Sessiya ${config.adminSessionHours} soat amal qiladi.`);
     } else {
       const fails = (s.failed_attempts || 0) + 1;
       const patch = { failed_attempts: fails };
@@ -99,8 +117,9 @@ async function handleAdminUpdate(update) {
 
   if (text === '/start' || text === '/login') {
     if (sessionValid(s)) {
-      await send(id, 'Siz tizimdasiz.', { reply_markup: panelKeyboard() });
+      await sendPanel(id, 'Siz tizimdasiz.');
     } else {
+      await setAdminMenu(id, false);
       await saveSession(id, { awaiting_password: true });
       await send(id, '🔐 Parolni kiriting:', { reply_markup: { remove_keyboard: true } });
     }
@@ -109,6 +128,7 @@ async function handleAdminUpdate(update) {
 
   if (text === '/logout' || text === '🚪 Chiqish') {
     await saveSession(id, { authed_until: null, awaiting_password: false });
+    await setAdminMenu(id, false);
     await send(id, 'Chiqdingiz.', { reply_markup: { remove_keyboard: true } });
     return;
   }
@@ -128,7 +148,7 @@ async function handleAdminUpdate(update) {
     return;
   }
 
-  await send(id, 'Buyruqlar: /orders, /logout', { reply_markup: panelKeyboard() });
+  await send(id, 'Buyruqlar: /orders, /logout', { reply_markup: panelInline() });
 }
 
 async function setOrderStatus(orderId, status, actor) {

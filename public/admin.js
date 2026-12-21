@@ -40,7 +40,9 @@
     tabsEl.replaceChildren();
     view.replaceChildren(el('div', { class: 'gate' }, el('div', {},
       el('h2', {}, '🔐 Kirish talab qilinadi'),
-      el('p', {}, 'Admin botda /start bosing va parolni kiriting, keyin panelni qayta oching.'))));
+      el('p', {}, initData
+        ? 'Sessiya tugagan. Admin botda /start bosing, parolni kiriting va panelni qayta oching.'
+        : 'Panelni admin botdagi "🛠 Admin panelni ochish" tugmasi yoki chap pastdagi "Admin panel" menyu tugmasi orqali oching.'))));
   }
 
   // ---- forma yordamchilari ----

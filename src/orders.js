@@ -12,6 +12,21 @@ const STATUS_UZ = {
   cancelled: 'Bekor qilindi',
 };
 const PAY_UZ = { unpaid: "To'lanmagan", paid: "To'langan", refunded: 'Qaytarilgan' };
+const STATUS_RU = {
+  awaiting_payment: 'Ожидает оплаты', new: 'Принят', in_progress: 'Готовится',
+  delivering: 'В пути', done: 'Доставлен', cancelled: 'Отменён',
+};
+const PAY_RU = { unpaid: 'Не оплачен', paid: 'Оплачен', refunded: 'Возвращён' };
+const TXT = {
+  uz: { accepted: 'Buyurtmangiz qabul qilindi.', order: 'Buyurtma', status: 'Holat', pay: "To'lov", cash: 'Naqd', total: 'Jami', sum: "so'm", addr: 'Yetkazib berish', receipt: 'Chekni ochish', S: STATUS_UZ, P: PAY_UZ },
+  ru: { accepted: 'Ваш заказ принят.', order: 'Заказ', status: 'Статус', pay: 'Оплата', cash: 'Наличные', total: 'Итого', sum: 'сум', addr: 'Доставка', receipt: 'Открыть чек', S: STATUS_RU, P: PAY_RU },
+};
+async function userLang(id) {
+  try {
+    const { data } = await db().from('users').select('lang').eq('telegram_id', id).maybeSingle();
+    return data && data.lang === 'ru' ? 'ru' : 'uz';
+  } catch { return 'uz'; }
+}
 
 const fmt = (n) => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
 
@@ -59,12 +74,12 @@ async function priceItems(items) {
   return subtotal;
 }
 
-function paymeCheckoutUrl(order) {
+function paymeCheckoutUrl(order, lang = 'uz') {
   const params = [
     `m=${config.paymeMerchantId}`,
     `ac.order_id=${order.number}`,
     `a=${Number(order.total) * 100}`,
-    'l=uz',
+    `l=${lang === 'ru' ? 'ru' : 'uz'}`,
     `c=${config.publicUrl}/#/orders/${order.id}`,
     'ct=3000',
   ].join(';');
@@ -81,17 +96,18 @@ async function loadOrderFull(orderId) {
   return { ...order, items };
 }
 
-function orderText(o, forAdmin = false) {
+function orderText(o, forAdmin = false, lang = 'uz') {
+  const T = TXT[forAdmin ? 'uz' : lang] || TXT.uz;
   const lines = [
     `<b>${escapeHtml(config.storeName)}</b>`,
     '',
-    forAdmin ? '🆕 <b>Yangi buyurtma</b>' : 'Buyurtmangiz qabul qilindi.',
-    `Buyurtma: <b>#${o.number}</b>`,
-    `Holat: ${STATUS_UZ[o.status] || o.status}`,
-    `To'lov: ${o.payment_method === 'payme' ? 'Payme' : 'Naqd'} / ${PAY_UZ[o.payment_status]}`,
-    `Jami: <b>${fmt(o.total)} so'm</b>`,
+    forAdmin ? '🆕 <b>Yangi buyurtma</b>' : T.accepted,
+    `${T.order}: <b>#${o.number}</b>`,
+    `${T.status}: ${T.S[o.status] || o.status}`,
+    `${T.pay}: ${o.payment_method === 'payme' ? 'Payme' : T.cash} / ${T.P[o.payment_status]}`,
+    `${T.total}: <b>${fmt(o.total)} ${T.sum}</b>`,
     '',
-    `Yetkazib berish: ${escapeHtml(o.address?.address || '')}`,
+    `${T.addr}: ${escapeHtml(o.address?.address || '')}`,
   ];
   if (forAdmin) {
     lines.push(`Mijoz: ${escapeHtml(o.address?.name || '')} ${escapeHtml(o.address?.phone || '')}`);
@@ -133,11 +149,12 @@ async function notifyOrder(orderId, { toUser = true, toAdmins = true } = {}) {
   try {
     const o = await loadOrderFull(orderId);
     if (toUser) {
+      const lang = await userLang(o.user_id);
       await tg(config.botToken, 'sendMessage', {
         chat_id: o.user_id,
-        text: orderText(o),
+        text: orderText(o, false, lang),
         parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [[{ text: 'Chekni ochish', url: receiptUrl(o) }]] },
+        reply_markup: { inline_keyboard: [[{ text: TXT[lang].receipt, url: receiptUrl(o) }]] },
       });
     }
     if (toAdmins) {
@@ -156,14 +173,15 @@ async function notifyOrder(orderId, { toUser = true, toAdmins = true } = {}) {
 }
 
 async function notifyStatus(o) {
+  const T = TXT[await userLang(o.user_id)];
   await tg(config.botToken, 'sendMessage', {
     chat_id: o.user_id,
-    text: `Buyurtma <b>#${o.number}</b>: ${STATUS_UZ[o.status] || o.status}`,
+    text: `${T.order} <b>#${o.number}</b>: ${T.S[o.status] || o.status}`,
     parse_mode: 'HTML',
   });
 }
 
 module.exports = {
   STATUS_UZ, PAY_UZ, fmt, escapeHtml, getSettings, deliveryQuote, priceItems,
-  paymeCheckoutUrl, receiptUrl, loadOrderFull, notifyOrder, notifyStatus, adminKeyboard, orderText,
+  paymeCheckoutUrl, receiptUrl, loadOrderFull, notifyOrder, notifyStatus, adminKeyboard, orderText, userLang,
 };

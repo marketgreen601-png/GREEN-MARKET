@@ -178,3 +178,19 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 .sv .pcard .btn{width:auto;padding:0 18px;height:46px;background:#111}
 
 .gate{min-height:80vh;display:grid;place-items:center;text-align:center;padding:24px}
+
+/* ---------- Profil menyusi ---------- */
+.av-wrap{position:relative;width:max-content;margin:0 auto 10px}
+.av-wrap .avatar{margin:0;overflow:hidden}
+.av-cam{position:absolute;right:-2px;bottom:-2px;width:34px;height:34px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;border:3px solid #fff}
+.menu2{padding:6px}
+.mi{display:flex;align-items:center;gap:12px;width:100%;padding:13px 10px;border-radius:12px;font-size:15px;text-align:left}
+.mi:active{background:var(--tint)}
+.mi + .mi{border-top:1px solid var(--line);border-radius:0}
+.mi-ico{width:36px;height:36px;border-radius:10px;background:var(--tint);color:var(--brand);display:grid;place-items:center;flex:none}
+.mi-t{flex:1;font-weight:600}
+.mi-x{color:var(--muted);font-size:14px}
+.mi-c{color:#b3b9b6;display:grid;place-items:center}
+.mi.danger{color:var(--danger)}
+.mi.danger .mi-ico{background:#fdecec;color:var(--danger)}
+.support{padding:4px 10px 12px}

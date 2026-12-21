@@ -16,6 +16,7 @@ const { config } = require('./config');
 const { tg, verifyInitData, safeEqualStr } = require('./telegram');
 const { loadOrderFull, notifyStatus, adminKeyboard, orderText, STATUS_UZ } = require('./orders');
 const { httpError } = require('./api');
+const { sniffImage } = require('./util');
 
 const MAX_FAILS = 5;
 const LOCK_MIN = 30;
@@ -201,14 +202,6 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 const uuid = z.string().uuid();
 const url = z.string().trim().url().max(500).refine((u) => u.startsWith('https://'), 'https');
 const now = () => new Date().toISOString();
-
-// Rasm fayllarini "magic bytes" bo'yicha tekshirish (kengaytmaga ishonilmaydi)
-function sniffImage(buf) {
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
-  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: 'png' };
-  if (buf.length > 12 && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
-  return null;
-}
 
 function router() {
   const r = express.Router();

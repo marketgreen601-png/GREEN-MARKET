@@ -2,6 +2,8 @@
 /** Mijoz mini ilovasi uchun API. Har bir so'rov Telegram initData bilan imzolangan. */
 const express = require('express');
 const { z } = require('zod');
+const multer = require('multer');
+const { sniffImage } = require('./util');
 const { db, must } = require('./db');
 const { config } = require('./config');
 const { verifyInitData } = require('./telegram');
@@ -23,14 +25,20 @@ async function auth(req, _res, next) {
     const v = verifyInitData(initData, config.botToken);
     if (!v) throw httpError(401, 'UNAUTHORIZED');
     const u = v.user;
-    const row = must(await db().from('users').upsert({
+    const photo = typeof u.photo_url === 'string' && /^https:\/\/[a-z0-9.-]*t\.me\//i.test(u.photo_url) ? u.photo_url.slice(0, 500) : null;
+    let row = must(await db().from('users').upsert({
       telegram_id: u.id,
       first_name: (u.first_name || '').slice(0, 64),
       last_name: (u.last_name || '').slice(0, 64) || null,
       username: (u.username || '').slice(0, 64) || null,
       language_code: (u.language_code || '').slice(0, 8) || null,
+      tg_photo_url: photo,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'telegram_id' }).select().single());
+    // yangi foydalanuvchi: Telegram tili rus bo'lsa — interfeys rus tilida
+    if (Date.now() - new Date(row.created_at).getTime() < 10_000 && /^ru/.test(u.language_code || '') && row.lang !== 'ru') {
+      row = must(await db().from('users').update({ lang: 'ru' }).eq('telegram_id', u.id).select().single());
+    }
     if (row.is_blocked) throw httpError(403, 'BLOCKED');
     req.user = row;
     next();
@@ -41,10 +49,51 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 const PRODUCT_FIELDS = 'id,category_id,name,description,barcode,price,stock,image_url';
 
+function userView(u) {
+  return {
+    id: u.telegram_id, first_name: u.first_name, last_name: u.last_name, username: u.username, phone: u.phone,
+    avatar_url: u.avatar_url || u.tg_photo_url || null, has_custom_avatar: !!u.avatar_url, lang: u.lang || 'uz',
+  };
+}
+
 function router() {
   const r = express.Router();
   r.use(express.json({ limit: '32kb' }));
   r.use(auth);
+
+  // ---- Profil: til, telefon, rasm ----
+  r.put('/me', wrap(async (req, res) => {
+    const body = z.object({
+      lang: z.enum(['uz', 'ru']).optional(),
+      phone: phone.optional(),
+    }).parse(req.body);
+    const row = must(await db().from('users').update({ ...body, updated_at: new Date().toISOString() }).eq('telegram_id', req.user.telegram_id).select().single());
+    res.json({ user: userView(row) });
+  }));
+
+  const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+  r.post('/me/avatar', avatarUpload.single('file'), wrap(async (req, res) => {
+    if (!req.file) throw httpError(400, 'NO_FILE');
+    const kind = sniffImage(req.file.buffer);
+    if (!kind) throw httpError(400, 'ONLY_JPG_PNG_WEBP');
+    // har foydalanuvchida faqat bitta fayl — eskisi ustiga yoziladi
+    const path = `avatars/${req.user.telegram_id}.${kind.ext}`;
+    for (const ext of ['jpg', 'png', 'webp']) {
+      if (ext !== kind.ext) await db().storage.from('media').remove([`avatars/${req.user.telegram_id}.${ext}`]);
+    }
+    const { error } = await db().storage.from('media').upload(path, req.file.buffer, { contentType: kind.mime, upsert: true });
+    if (error) throw error;
+    const { data } = db().storage.from('media').getPublicUrl(path);
+    const url = `${data.publicUrl}?v=${Date.now()}`;
+    const row = must(await db().from('users').update({ avatar_url: url }).eq('telegram_id', req.user.telegram_id).select().single());
+    res.json({ user: userView(row) });
+  }));
+
+  r.delete('/me/avatar', wrap(async (req, res) => {
+    await db().storage.from('media').remove(['jpg', 'png', 'webp'].map((e) => `avatars/${req.user.telegram_id}.${e}`));
+    const row = must(await db().from('users').update({ avatar_url: null }).eq('telegram_id', req.user.telegram_id).select().single());
+    res.json({ user: userView(row) });
+  }));
 
   r.get('/bootstrap', wrap(async (req, res) => {
     const [settings, categories, banners, stories, wish] = await Promise.all([
@@ -85,10 +134,7 @@ function router() {
         cash_enabled: settings.cash_enabled,
         payme_enabled: settings.payme_enabled && !!config.paymeMerchantId,
       },
-      user: {
-        id: req.user.telegram_id, first_name: req.user.first_name, last_name: req.user.last_name,
-        username: req.user.username, phone: req.user.phone,
-      },
+      user: userView(req.user),
       categories: must(categories),
       banners: must(banners),
       stories: storyList,
@@ -247,7 +293,7 @@ function router() {
     if (body.payment === 'cash') notifyOrder(order.id);
     res.json({
       order: { id: order.id, number: order.number, total: order.total, status: order.status },
-      pay_url: body.payment === 'payme' ? paymeCheckoutUrl(order) : null,
+      pay_url: body.payment === 'payme' ? paymeCheckoutUrl(order, req.user.lang) : null,
     });
   }));
 
@@ -266,7 +312,7 @@ function router() {
     delete full.stock_returned;
     res.json({
       order: { ...full, receipt_url: receiptUrl(full) },
-      pay_url: full.status === 'awaiting_payment' ? paymeCheckoutUrl(full) : null,
+      pay_url: full.status === 'awaiting_payment' ? paymeCheckoutUrl(full, req.user.lang) : null,
     });
   }));
 

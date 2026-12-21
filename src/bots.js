@@ -7,7 +7,16 @@ function appButton(text = config.storeName) {
   return { inline_keyboard: [[{ text: `🛒 ${text}`, web_app: { url: config.publicUrl } }]] };
 }
 
-const WELCOME = () => [
+const WELCOME = (lang) => (lang === 'ru' ? [
+  `Добро пожаловать в бот <b>${config.storeName}</b>!`,
+  '',
+  `Через этот бот можно открыть мини-приложение ${config.storeName}.`,
+  '',
+  'Основные команды:',
+  '/start — запустить бота',
+  '/menu — открыть мини-приложение',
+  '/help — показать эту справку',
+] : [
   `<b>${config.storeName}</b> botiga xush kelibsiz!`,
   '',
   `Bu bot orqali ${config.storeName} mini ilovasini ochishingiz mumkin.`,
@@ -16,7 +25,7 @@ const WELCOME = () => [
   '/start — botni boshlash',
   '/menu — mini ilovani ochish',
   '/help — ushbu qo\'llanmani qayta ko\'rsatish',
-].join('\n');
+]).join('\n');
 
 async function handleCustomerUpdate(update) {
   const msg = update.message;
@@ -33,13 +42,24 @@ async function handleCustomerUpdate(update) {
     }, { onConflict: 'telegram_id' });
   } catch (_) { /* ignore */ }
 
+  let lang = 'uz';
+  try {
+    const { data } = await db().from('users').select('lang,created_at').eq('telegram_id', msg.from.id).maybeSingle();
+    if (data && data.lang === 'ru') lang = 'ru';
+    else if (data && Date.now() - new Date(data.created_at).getTime() < 10_000 && /^ru/.test(msg.from.language_code || '')) {
+      lang = 'ru';
+      await db().from('users').update({ lang: 'ru' }).eq('telegram_id', msg.from.id);
+    }
+  } catch (_) { /* ignore */ }
+  const ru = lang === 'ru';
+
   if (text.startsWith('/start') || text === '/help') {
-    return tg(config.botToken, 'sendMessage', { chat_id: msg.chat.id, text: WELCOME(), parse_mode: 'HTML', reply_markup: appButton() });
+    return tg(config.botToken, 'sendMessage', { chat_id: msg.chat.id, text: WELCOME(lang), parse_mode: 'HTML', reply_markup: appButton() });
   }
   if (text === '/menu') {
-    return tg(config.botToken, 'sendMessage', { chat_id: msg.chat.id, text: 'Mini ilovani ochish:', reply_markup: appButton('Ochish') });
+    return tg(config.botToken, 'sendMessage', { chat_id: msg.chat.id, text: ru ? 'Открыть мини-приложение:' : 'Mini ilovani ochish:', reply_markup: appButton(ru ? 'Открыть' : 'Ochish') });
   }
-  return tg(config.botToken, 'sendMessage', { chat_id: msg.chat.id, text: 'Buyurtma berish uchun mini ilovani oching 👇', reply_markup: appButton() });
+  return tg(config.botToken, 'sendMessage', { chat_id: msg.chat.id, text: ru ? 'Чтобы сделать заказ, откройте мини-приложение 👇' : 'Buyurtma berish uchun mini ilovani oching 👇', reply_markup: appButton() });
 }
 
 /** Ishga tushganda webhook'lar va menyu tugmalarini sozlaydi */

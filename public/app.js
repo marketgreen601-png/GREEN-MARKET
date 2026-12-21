@@ -102,7 +102,8 @@
   };
   const r3 = (x) => Math.round(x * 1000) / 1000;
   const stepOf = (p) => (p.unit === 'kg' ? Number(p.step) || 0.5 : 1);
-  const qtyLabel = (p, q) => (p.unit === 'kg' ? `${String(r3(q)).replace('.', ',')} kg` : t('pcs', { n: q }));
+  const kgText = (q) => (q < 1 ? `${Math.round(q * 1000)} g` : `${String(r3(q)).replace('.', ',')} kg`);
+  const qtyLabel = (p, q) => (p.unit === 'kg' ? kgText(Number(q)) : t('pcs', { n: q }));
   const lineSum = (p, q) => Math.round(p.price * q);
   // savat belgisi: nechta xil mahsulot
   const cartCount = () => Object.keys(S.cart).length;
@@ -115,7 +116,7 @@
   function setQty(p, qty) {
     const max = Number(p.stock ?? 999);
     qty = r3(Math.max(0, Math.min(qty, max)));
-    if (qty > 0 && qty < stepOf(p)) qty = 0;
+    if (qty > 0 && qty < (p.unit === 'kg' ? 0.05 : 1)) qty = 0;
     if (qty === 0) delete S.cart[p.id]; else S.cart[p.id] = qty;
     saveCart();
     try { TG && TG.HapticFeedback && TG.HapticFeedback.impactOccurred('light'); } catch (_) {}
@@ -172,6 +173,10 @@
       const q = S.cart[p.id] || 0;
       if (p.stock <= 0) {
         action.replaceChildren(el('button', { class: 'add', disabled: true, html: ICON.plus }));
+      } else if (p.unit === 'kg') {
+        action.replaceChildren(q
+          ? el('button', { class: 'wpill', onclick: (e) => { e.stopPropagation(); openWeightSheet(p, paint); } }, kgText(q))
+          : el('button', { class: 'add', html: ICON.plus, 'aria-label': t('add_to_cart'), onclick: (e) => { e.stopPropagation(); openWeightSheet(p, paint); } }));
       } else if (!q) {
         action.replaceChildren(el('button', { class: 'add', html: ICON.plus, 'aria-label': t('add_to_cart'), onclick: (e) => { e.stopPropagation(); setQty(p, stepOf(p)); toast(t('added')); paint(); } }));
       } else {
@@ -192,10 +197,62 @@
         el('div', { class: 'bottom' }, el('div', { class: 'price' }, el('small', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', {}, fmt(p.price))), action)));
   }
 
+  // Kilogramli mahsulot: mijoz qancha so'mlik olishini yozadi — og'irlik o'zi hisoblanadi
+  function openWeightSheet(p, onDone) {
+    const price = Number(p.price);
+    const max = Number(p.stock);
+    let qty = S.cart[p.id] || 0;
+    const bg = el('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } });
+    const sumInput = el('input', { class: 'wsum', inputmode: 'numeric', placeholder: '0', value: qty ? String(lineSum(p, qty)) : '' });
+    const info = el('div', { class: 'winfo' });
+    const btn = el('button', { class: 'btn' });
+    const fmtIn = () => { const d = sumInput.value.replace(/[^\d]/g, ''); sumInput.value = d ? Number(d).toLocaleString('ru-RU').replace(/,/g, ' ') : ''; };
+    const paint = () => {
+      if (qty > max) qty = r3(max);
+      const ok = qty >= 0.05;
+      info.replaceChildren(
+        el('div', { class: 'wbig' }, ok ? kgText(qty) : '—'),
+        el('div', { class: 'note', style: 'margin:2px 0 0' }, ok ? `${fmt(lineSum(p, qty))} · ${t('per_kg', { p: fmt(price) })}` : t('w_min')));
+      btn.disabled = !ok;
+      btn.textContent = S.cart[p.id] ? t('save') : t('add_to_cart');
+    };
+    sumInput.addEventListener('input', () => {
+      fmtIn();
+      const sum = Number(sumInput.value.replace(/[^\d]/g, '')) || 0;
+      // grammgacha pastga yaxlitlanadi — summa mijoz yozganidan oshmaydi
+      qty = Math.floor((sum / price) * 1000) / 1000;
+      if (qty > max) { qty = r3(max); toast(t('no_more'), true); }
+      paint();
+    });
+    const setKg = (k) => { qty = r3(Math.min(k, max)); sumInput.value = String(lineSum(p, qty)); fmtIn(); paint(); };
+    const setSum = (sm) => { sumInput.value = String(sm); fmtIn(); qty = Math.min(Math.floor((sm / price) * 1000) / 1000, r3(max)); paint(); };
+    btn.addEventListener('click', () => { setQty(p, qty); toast(t('added')); bg.remove(); onDone && onDone(); });
+    const sums = [5000, 10000, 20000, 50000, 100000].filter((x) => x / price >= 0.05 && x / price <= max);
+    const kgs = [0.25, 0.5, 1, 1.5, 2, 3].filter((k) => k <= max);
+    bg.append(el('div', { class: 'sheet', style: 'padding:18px 16px calc(18px + var(--safe-b))' },
+      el('div', { style: 'display:flex;gap:12px;align-items:center;margin-bottom:14px' },
+        p.image_url ? el('img', { src: p.image_url, alt: '', style: 'width:56px;height:56px;border-radius:12px;object-fit:cover' }) : null,
+        el('div', {}, el('b', { style: 'font-size:17px' }, p.name), el('div', { class: 'note', style: 'margin:2px 0 0' }, t('per_kg', { p: fmt(price) })))),
+      el('label', { class: 'f' }, el('span', {}, t('w_how_much')), el('div', { class: 'wsum-wrap' }, sumInput, el('span', {}, t('sum')))),
+      sums.length ? el('div', { class: 'wchips' }, ...sums.map((x) => el('button', { onclick: () => setSum(x) }, Number(x).toLocaleString('ru-RU').replace(/,/g, ' ')))) : null,
+      el('div', { class: 'note', style: 'margin:10px 0 6px' }, t('w_or_weight')),
+      el('div', { class: 'wchips' }, ...kgs.map((k) => el('button', { onclick: () => setKg(k) }, kgText(k)))),
+      info,
+      btn,
+      S.cart[p.id] ? el('button', { class: 'btn ghost', style: 'color:var(--danger)', onclick: () => { setQty(p, 0); toast(t('removed')); bg.remove(); onDone && onDone(); } }, t('remove')) : null));
+    document.body.append(bg);
+    paint();
+    setTimeout(() => sumInput.focus(), 250);
+  }
+
   function openProduct(p) {
     const bg = el('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } });
     const btn = el('button', { class: 'btn', disabled: p.stock <= 0 }, p.stock > 0 ? t('add_to_cart') : t('sold_out'));
-    btn.addEventListener('click', () => { setQty(p, (S.cart[p.id] || 0) + stepOf(p)); toast(t('added')); bg.remove(); });
+    btn.addEventListener('click', () => {
+      bg.remove();
+      if (p.unit === 'kg') return openWeightSheet(p, () => render());
+      setQty(p, (S.cart[p.id] || 0) + 1); toast(t('added'));
+    });
     bg.append(el('div', { class: 'sheet' },
       el('div', { class: 'pimg' }, p.image_url ? el('img', { src: p.image_url, alt: '' }) : null),
       el('div', { class: 'pbody' },
@@ -251,7 +308,7 @@
           el('div', { class: 'pi' }, el('div', {}, p.name), el('b', {}, fmt(p.price))),
           el('button', {
             class: 'btn', disabled: p.stock <= 0,
-            onclick: (e) => { e.stopPropagation(); setQty(p, (S.cart[p.id] || 0) + stepOf(p)); toast(t('added')); },
+            onclick: (e) => { e.stopPropagation(); if (p.unit === 'kg') { paused = true; openWeightSheet(p, () => { paused = false; started = performance.now(); }); return; } setQty(p, (S.cart[p.id] || 0) + 1); toast(t('added')); },
           }, icon('cart'), p.stock > 0 ? t('buy') : t('sold_out')));
       } else pcard.classList.add('hidden');
       started = performance.now(); elapsed = 0;
@@ -402,7 +459,7 @@
             el('div', { class: 'ctrl' },
               el('div', { class: 'stepper' },
                 el('button', { onclick: () => { setQty(p, S.cart[p.id] - stepOf(p)); draw(); } }, '−'),
-                el('span', {}, p.unit === 'kg' ? qtyLabel(p, S.cart[p.id]) : S.cart[p.id]),
+                p.unit === 'kg' ? el('button', { class: 'wlink', onclick: () => openWeightSheet(p, draw) }, qtyLabel(p, S.cart[p.id])) : el('span', {}, S.cart[p.id]),
                 el('button', { onclick: () => { if (S.cart[p.id] + stepOf(p) > p.stock) toast(t('no_more'), true); setQty(p, S.cart[p.id] + stepOf(p)); draw(); } }, '+')),
               el('b', {}, fmt(lineSum(p, S.cart[p.id]))),
               el('button', { class: 'trash', html: ICON.trash, 'aria-label': t('removed'), onclick: () => { setQty(p, 0); toast(t('removed')); draw(); } }))))),

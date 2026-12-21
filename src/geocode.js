@@ -1,29 +1,58 @@
 'use strict';
-// Yandex HTTP Geokoder: koordinatadan manzil (ko'cha, uy)
+// Koordinatadan manzil (shahar, ko'cha, uy).
+// 1) Yandex HTTP Geokoder (YANDEX_MAPS_KEY bo'lsa), 2) zaxira: OpenStreetMap Nominatim.
 const { config } = require('./config');
 
-async function reverseGeocode(lat, lng, lang = 'uz') {
+async function yandex(lat, lng, lang) {
   if (!config.yandexMapsKey) return null;
   const url = `https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(config.yandexMapsKey)}`
     + `&geocode=${lng},${lat}&format=json&results=1&lang=${lang === 'ru' ? 'ru_RU' : 'uz_UZ'}`;
   try {
-    const res = await fetch(url, {
-      // kalit domen bo'yicha cheklangan bo'lsa ham ishlashi uchun o'z domenimizni yuboramiz
-      headers: { Referer: `${config.publicUrl}/` },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) return null;
+    const res = await fetch(url, { headers: { Referer: `${config.publicUrl}/` }, signal: AbortSignal.timeout(6000) });
+    if (!res.ok) {
+      console.warn(`[geocode] yandex HTTP ${res.status} — kalit HTTP Geokoder uchun yoqilganini tekshiring`);
+      return null;
+    }
     const j = await res.json();
     const g = j?.response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
     if (!g) return null;
     const comps = g.metaDataProperty?.GeocoderMetaData?.Address?.Components || [];
     const locality = comps.find((c) => c.kind === 'locality')?.name || comps.find((c) => c.kind === 'province')?.name;
-    const parts = [locality, g.name].filter(Boolean);
-    const text = [...new Set(parts)].join(', ');
-    return text ? text.slice(0, 250) : null;
-  } catch {
+    // faqat shahar/viloyat qaytsa (ko'chasiz) — zaxiraga o'tamiz
+    const hasStreet = comps.some((c) => c.kind === 'street' || c.kind === 'house');
+    if (!hasStreet) return null;
+    return [...new Set([locality, g.name].filter(Boolean))].join(', ') || null;
+  } catch (e) {
+    console.warn('[geocode] yandex error:', e.message);
     return null;
   }
+}
+
+async function osm(lat, lng, lang) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': `GreenMarketBot/1.0 (${config.publicUrl})`, 'Accept-Language': lang === 'ru' ? 'ru,uz' : 'uz,ru' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) { console.warn('[geocode] osm HTTP', res.status); return null; }
+    const j = await res.json();
+    const a = j.address || {};
+    const city = a.city || a.town || a.village || a.county || a.state;
+    const area = a.suburb || a.neighbourhood || a.quarter || a.residential;
+    const street = a.road || a.pedestrian || a.street;
+    const house = a.house_number;
+    const parts = [city, area, street && house ? `${street}, ${house}` : (street || (house ? `uy ${house}` : null))].filter(Boolean);
+    return parts.length ? [...new Set(parts)].join(', ') : (j.display_name || null);
+  } catch (e) {
+    console.warn('[geocode] osm error:', e.message);
+    return null;
+  }
+}
+
+async function reverseGeocode(lat, lng, lang = 'uz') {
+  const text = (await yandex(lat, lng, lang)) || (await osm(lat, lng, lang));
+  return text ? text.slice(0, 250) : null;
 }
 
 module.exports = { reverseGeocode };

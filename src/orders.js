@@ -39,7 +39,8 @@ async function getSettings() {
 const qtyText = (qty, unit, lang = 'uz') => {
   const q = Number(qty);
   const n = Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000);
-  return unit === 'kg' ? `${n} kg` : (lang === 'ru' ? `${n} шт` : `${n} ta`);
+  if (unit === 'kg') return q < 1 ? `${Math.round(q * 1000)} g` : `${n} kg`;
+  return lang === 'ru' ? `${n} шт` : `${n} ta`;
 };
 const lineTotal = (price, qty) => Math.round(Number(price) * Number(qty));
 
@@ -160,12 +161,17 @@ async function notifyOrder(orderId, { toUser = true, toAdmins = true } = {}) {
     const o = await loadOrderFull(orderId);
     if (toUser) {
       const lang = await userLang(o.user_id);
-      await tg(config.botToken, 'sendMessage', {
-        chat_id: o.user_id,
-        text: orderText(o, false, lang),
-        parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [[{ text: TXT[lang].receipt, url: receiptUrl(o) }]] },
-      });
+      const kb = { inline_keyboard: [[{ text: TXT[lang].receipt, url: receiptUrl(o) }]] };
+      let sent = null;
+      try {
+        // chek PDF hujjat bo'lib boradi
+        const { buildReceiptPdf, sendPdf } = require('./pdf');
+        const pdf = await buildReceiptPdf(o, lang);
+        sent = await sendPdf(config.botToken, o.user_id, pdf, `chek-${o.number}.pdf`, orderText(o, false, lang), kb);
+      } catch (e) { console.warn('[pdf]', e.message); }
+      if (!sent) {
+        await tg(config.botToken, 'sendMessage', { chat_id: o.user_id, text: orderText(o, false, lang), parse_mode: 'HTML', reply_markup: kb });
+      }
     }
     if (toAdmins) {
       for (const id of config.adminIds) {

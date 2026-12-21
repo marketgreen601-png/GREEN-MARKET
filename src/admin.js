@@ -247,7 +247,8 @@ function router() {
   }));
 
   // ---- Rasm yuklash ----
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+  // rasmlar siqilmasdan, asl sifatda saqlanadi (4K gacha, 15 MB)
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
   r.post('/upload', upload.single('file'), wrap(async (req, res) => {
     if (!req.file) throw httpError(400, 'NO_FILE');
     const kind = sniffImage(req.file.buffer);
@@ -307,6 +308,11 @@ function router() {
     if (error) throw error;
     res.json({ products: data, total: count });
   }));
+  r.get('/products/:id', wrap(async (req, res) => {
+    const row = must(await db().from('products').select('*').eq('id', uuid.parse(req.params.id)).maybeSingle());
+    if (!row) throw httpError(404, 'NOT_FOUND');
+    res.json({ product: row });
+  }));
   r.post('/products', json, wrap(async (req, res) => {
     const p = prodSchema.parse(req.body);
     if (p.ikpu_code === '') p.ikpu_code = null;
@@ -319,6 +325,17 @@ function router() {
     if (p.ikpu_code === '') p.ikpu_code = null;
     const row = must(await db().from('products').update({ ...p, updated_at: now() }).eq('id', uuid.parse(req.params.id)).select().single());
     await audit(req.admin, 'product.update', { id: row.id });
+    res.json({ product: row });
+  }));
+  // tezkor o'zgartirish: faqat soni, narxi yoki sotuvdaligi
+  r.patch('/products/:id', json, wrap(async (req, res) => {
+    const p = z.object({
+      stock: z.number().int().min(0).max(1_000_000).optional(),
+      price: z.number().int().min(1).max(1_000_000_000).optional(),
+      active: z.boolean().optional(),
+    }).strict().parse(req.body);
+    const row = must(await db().from('products').update({ ...p, updated_at: now() }).eq('id', uuid.parse(req.params.id)).select().single());
+    await audit(req.admin, 'product.patch', { id: row.id, ...p });
     res.json({ product: row });
   }));
   r.delete('/products/:id', wrap(async (req, res) => {

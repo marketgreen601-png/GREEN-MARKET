@@ -166,7 +166,9 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 .sv .head small{font-size:12px;opacity:.85}
 .sv .head .x{margin-left:auto;color:#fff;width:40px;height:40px;display:grid;place-items:center}
 .sv .stage{flex:1;position:relative}
-.sv .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sv .stage img{position:absolute;inset:0;width:100%;height:100%}
+.sv .stage img.sv-bg{object-fit:cover;filter:blur(28px) brightness(.6);transform:scale(1.15)}
+.sv .stage img.sv-img{object-fit:contain;image-rendering:auto}
 .sv .stage::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.45) 0,transparent 22%,transparent 70%,rgba(0,0,0,.55) 100%);pointer-events:none}
 .sv .tapl,.sv .tapr{position:absolute;top:0;bottom:0;z-index:2}
 .sv .tapl{left:0;width:35%}

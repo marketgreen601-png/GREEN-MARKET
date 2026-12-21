@@ -233,7 +233,8 @@
         el('div', {}, el('b', {}, s.title), el('small', {}, `${slide + 1} / ${s.slides.length}`)),
         el('button', { class: 'x', html: ICON.x, onclick: close, 'aria-label': t('close') }));
       stage.querySelectorAll('img').forEach((i) => i.remove());
-      stage.prepend(el('img', { src: s.slides[slide], alt: '' }));
+      // rasm kesilmaydi va siqilmaydi: asl o'lchamda to'liq ko'rinadi, orqa fonda xira nusxasi
+      stage.prepend(el('img', { class: 'sv-bg', src: s.slides[slide], alt: '' }), el('img', { class: 'sv-img', src: s.slides[slide], alt: '', decoding: 'async' }));
       const nxt = s.slides[slide + 1] || (list[si + 1] && list[si + 1].slides[0]);
       if (nxt) { const im = new Image(); im.src = nxt; }
       if (s.product) {
@@ -305,7 +306,7 @@
     const grid = el('div', { class: 'grid' });
     const parts = [];
     if (!S.query && !S.category && S.boot.stories.length) {
-      parts.push(el('div', { class: 'stories-title' }, t('stories')), el('div', { class: 'stories', id: 'storiesRow' }));
+      parts.push(el('div', { class: 'stories', id: 'storiesRow', style: 'margin-top:12px' }));
     }
     if (!S.query && S.boot.banners.length) {
       parts.push(el('div', { class: 'banners' }, ...S.boot.banners.map((b) => el('div', {

@@ -1,0 +1,169 @@
+'use strict';
+const { db, must } = require('./db');
+const { config } = require('./config');
+const { tg } = require('./telegram');
+
+const STATUS_UZ = {
+  awaiting_payment: "To'lov kutilmoqda",
+  new: 'Qabul qilindi',
+  in_progress: 'Tayyorlanmoqda',
+  delivering: "Yo'lda",
+  done: 'Yetkazildi',
+  cancelled: 'Bekor qilindi',
+};
+const PAY_UZ = { unpaid: "To'lanmagan", paid: "To'langan", refunded: 'Qaytarilgan' };
+
+const fmt = (n) => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
+
+async function getSettings() {
+  return must(await db().from('settings').select('*').eq('id', 1).single());
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+/** Yetkazib berish narxi. Masofa ma'lum bo'lmasa — bazaviy narx. */
+function deliveryQuote(settings, address, subtotal) {
+  let km = null;
+  let fee = Number(settings.delivery_base_fee);
+  if (address && address.lat != null && address.lng != null && settings.store_lat != null && settings.store_lng != null) {
+    // to'g'ri chiziq masofasi * 1.3 — yo'l uchun taxminiy koeffitsiyent
+    km = Math.round(haversineKm(settings.store_lat, settings.store_lng, address.lat, address.lng) * 1.3 * 10) / 10;
+    if (km > Number(settings.max_delivery_km)) {
+      return { ok: false, km, reason: 'OUT_OF_ZONE' };
+    }
+    fee += Math.ceil(km) * Number(settings.delivery_per_km);
+  }
+  if (Number(settings.free_delivery_from) > 0 && subtotal >= Number(settings.free_delivery_from)) fee = 0;
+  return { ok: true, km, fee };
+}
+
+/** Savatdagi mahsulotlarni bazadan narxlaydi (mijoz yuborgan narxga ishonilmaydi). */
+async function priceItems(items) {
+  const ids = [...new Set(items.map((i) => i.product_id))];
+  const rows = must(await db().from('products').select('id,price,stock,active,name').in('id', ids));
+  const map = new Map(rows.map((r) => [r.id, r]));
+  let subtotal = 0;
+  for (const it of items) {
+    const p = map.get(it.product_id);
+    if (!p || !p.active) throw Object.assign(new Error('PRODUCT_NOT_FOUND'), { http: 400 });
+    if (p.stock < it.qty) throw Object.assign(new Error(`OUT_OF_STOCK:${p.name}`), { http: 409 });
+    subtotal += Number(p.price) * it.qty;
+  }
+  return subtotal;
+}
+
+function paymeCheckoutUrl(order) {
+  const params = [
+    `m=${config.paymeMerchantId}`,
+    `ac.order_id=${order.number}`,
+    `a=${Number(order.total) * 100}`,
+    'l=uz',
+    `c=${config.publicUrl}/#/orders/${order.id}`,
+    'ct=3000',
+  ].join(';');
+  return `${config.paymeCheckoutUrl}/${Buffer.from(params, 'utf8').toString('base64')}`;
+}
+
+function receiptUrl(order) {
+  return `${config.publicUrl}/r/${order.receipt_token}`;
+}
+
+async function loadOrderFull(orderId) {
+  const order = must(await db().from('orders').select('*').eq('id', orderId).single());
+  const items = must(await db().from('order_items').select('*').eq('order_id', orderId).order('id'));
+  return { ...order, items };
+}
+
+function orderText(o, forAdmin = false) {
+  const lines = [
+    `<b>${escapeHtml(config.storeName)}</b>`,
+    '',
+    forAdmin ? '🆕 <b>Yangi buyurtma</b>' : 'Buyurtmangiz qabul qilindi.',
+    `Buyurtma: <b>#${o.number}</b>`,
+    `Holat: ${STATUS_UZ[o.status] || o.status}`,
+    `To'lov: ${o.payment_method === 'payme' ? 'Payme' : 'Naqd'} / ${PAY_UZ[o.payment_status]}`,
+    `Jami: <b>${fmt(o.total)} so'm</b>`,
+    '',
+    `Yetkazib berish: ${escapeHtml(o.address?.address || '')}`,
+  ];
+  if (forAdmin) {
+    lines.push(`Mijoz: ${escapeHtml(o.address?.name || '')} ${escapeHtml(o.address?.phone || '')}`);
+    if (o.items) {
+      lines.push('');
+      for (const it of o.items) lines.push(`• ${escapeHtml(it.title)} × ${it.qty} = ${fmt(it.price * it.qty)}`);
+      if (Number(o.delivery_fee) > 0) lines.push(`• Yetkazib berish = ${fmt(o.delivery_fee)}`);
+    }
+    if (o.comment) lines.push('', `Izoh: ${escapeHtml(o.comment)}`);
+  }
+  return lines.join('\n');
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function adminKeyboard(o) {
+  const rows = [];
+  if (o.status !== 'cancelled' && o.status !== 'done') {
+    rows.push([
+      { text: '👨‍🍳 Tayyorlanmoqda', callback_data: `st:${o.id}:in_progress` },
+      { text: "🚚 Yo'lda", callback_data: `st:${o.id}:delivering` },
+    ]);
+    rows.push([
+      { text: '✅ Yetkazildi', callback_data: `st:${o.id}:done` },
+      { text: '❌ Bekor', callback_data: `st:${o.id}:cancelled` },
+    ]);
+    if (o.payment_method === 'cash' && o.payment_status === 'unpaid') {
+      rows.push([{ text: "💵 Naqd to'landi", callback_data: `paid:${o.id}` }]);
+    }
+  }
+  rows.push([{ text: '🧾 Chek', url: receiptUrl(o) }]);
+  return { inline_keyboard: rows };
+}
+
+/** Mijozga va adminlarga xabar yuboradi */
+async function notifyOrder(orderId, { toUser = true, toAdmins = true } = {}) {
+  try {
+    const o = await loadOrderFull(orderId);
+    if (toUser) {
+      await tg(config.botToken, 'sendMessage', {
+        chat_id: o.user_id,
+        text: orderText(o),
+        parse_mode: 'HTML',
+        reply_markup: { inline_keyboard: [[{ text: 'Chekni ochish', url: receiptUrl(o) }]] },
+      });
+    }
+    if (toAdmins) {
+      for (const id of config.adminIds) {
+        await tg(config.adminBotToken, 'sendMessage', {
+          chat_id: id,
+          text: orderText(o, true),
+          parse_mode: 'HTML',
+          reply_markup: adminKeyboard(o),
+        });
+      }
+    }
+  } catch (e) {
+    console.warn('[notify]', e.message);
+  }
+}
+
+async function notifyStatus(o) {
+  await tg(config.botToken, 'sendMessage', {
+    chat_id: o.user_id,
+    text: `Buyurtma <b>#${o.number}</b>: ${STATUS_UZ[o.status] || o.status}`,
+    parse_mode: 'HTML',
+  });
+}
+
+module.exports = {
+  STATUS_UZ, PAY_UZ, fmt, escapeHtml, getSettings, deliveryQuote, priceItems,
+  paymeCheckoutUrl, receiptUrl, loadOrderFull, notifyOrder, notifyStatus, adminKeyboard, orderText,
+};

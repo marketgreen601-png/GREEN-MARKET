@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Admin</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .atabs{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;position:sticky;top:0;background:var(--bg);z-index:10;scrollbar-width:none}
+    .atabs::-webkit-scrollbar{display:none}
+    .atabs button{flex:none;padding:9px 14px;border-radius:12px;background:#fff;border:1px solid var(--line);font-weight:600;font-size:14px}
+    .atabs button.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+    main{padding:0 12px 40px}
+    .li{display:flex;gap:12px;align-items:center;padding:12px;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+    .li img{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#f1f3f2;flex:none}
+    .li .grow{flex:1;min-width:0}
+    .li .grow b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .li .grow small{color:var(--muted)}
+    .off{opacity:.5}
+    label.f select{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;font-size:16px}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .chk{display:flex;align-items:center;gap:10px;margin:10px 0 14px;font-weight:600}
+    .chk input{width:22px;height:22px;accent-color:var(--brand)}
+    .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+    .thumbs div{position:relative}
+    .thumbs img{width:70px;height:110px;object-fit:cover;border-radius:10px}
+    .thumbs button{position:absolute;top:2px;right:2px;background:#fff;border-radius:50%;width:22px;height:22px;font-weight:800}
+    .stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+    .stat .box b{display:block;font-size:22px;margin-top:6px}
+  </style>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="atabs" id="tabs"></div>
+  <main id="view"><div class="spinner"></div></main>
+  <script src="/admin.js"></script>
+</body>
+</html>

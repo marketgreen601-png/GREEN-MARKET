@@ -1,0 +1,108 @@
+'use strict';
+const path = require('path');
+const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const { ZodError } = require('zod');
+
+const { config, missing } = require('./config');
+const { db } = require('./db');
+const { webhookSecret } = require('./telegram');
+const api = require('./api');
+const admin = require('./admin');
+const payme = require('./payme');
+const { handleCustomerUpdate, setupBots } = require('./bots');
+const { receiptPage } = require('./receipt');
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // Render proksi orqasida — haqiqiy IP uchun
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: true,
+    directives: {
+      'default-src': ["'self'"],
+      'script-src': ["'self'", 'https://telegram.org'],
+      'style-src': ["'self'", "'unsafe-inline'"],
+      'img-src': ["'self'", 'data:', 'https:'],
+      'connect-src': ["'self'"],
+      'frame-ancestors': ['https://web.telegram.org', 'https://*.telegram.org'],
+      'form-action': ["'self'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  frameguard: false, // Telegram Web ichida ochilishi uchun (frame-ancestors bilan cheklangan)
+  hsts: { maxAge: 31536000, includeSubDomains: true },
+}));
+
+app.get('/healthz', (_req, res) => res.json({ ok: true }));
+
+// ---- Telegram webhook'lari (secret_token bilan) ----
+function tgWebhook(getToken, handler) {
+  return [express.json({ limit: '256kb' }), (req, res) => {
+    const token = getToken();
+    if (!token) return res.sendStatus(404);
+    const s = webhookSecret(token);
+    if (req.params.secret !== s || req.get('x-telegram-bot-api-secret-token') !== s) return res.sendStatus(404);
+    res.sendStatus(200); // Telegram'ga darhol javob
+    Promise.resolve(handler(req.body)).catch((e) => console.error('[webhook]', e.message));
+  }];
+}
+app.post('/tg/customer/:secret', ...tgWebhook(() => config.botToken, handleCustomerUpdate));
+app.post('/tg/admin/:secret', ...tgWebhook(() => config.adminBotToken, admin.handleAdminUpdate));
+
+// ---- Payme ----
+app.use('/payme', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }), payme.router());
+
+// ---- API ----
+const apiLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false });
+const orderLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 15, standardHeaders: true, legacyHeaders: false });
+app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
+app.use('/api/admin', apiLimiter, admin.router());
+app.use('/api', apiLimiter, api.router());
+
+app.get('/r/:token', rateLimit({ windowMs: 60_000, limit: 60 }), (req, res, next) => receiptPage(req, res).catch(next));
+
+// ---- Statik fayllar ----
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  maxAge: '1h',
+  setHeaders: (res, p) => { if (p.endsWith('.html')) res.set('Cache-Control', 'no-cache'); },
+}));
+
+// ---- Xatolar ----
+app.use((err, _req, res, _next) => {
+  if (err instanceof ZodError) return res.status(400).json({ error: 'VALIDATION', fields: err.issues.map((i) => i.path.join('.')) });
+  if (err && err.http) return res.status(err.http).json({ error: err.message });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'TOO_LARGE' });
+  if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'FILE_TOO_LARGE' });
+  console.error('[error]', err && err.message);
+  res.status(500).json({ error: 'SERVER_ERROR' });
+});
+
+// ---- Muddati o'tgan to'lanmagan buyurtmalarni tozalash (zaxirani qaytarish) ----
+async function sweep() {
+  try {
+    const cutoff = new Date(Date.now() - 30 * 60_000).toISOString();
+    const { data: stale } = await db().from('orders').select('id').eq('status', 'awaiting_payment').lt('created_at', cutoff).limit(100);
+    for (const o of stale || []) {
+      const { data: tx } = await db().from('payme_transactions').select('id').eq('order_id', o.id).in('state', [1, 2]).limit(1);
+      if (!tx || !tx.length) await db().rpc('cancel_order', { p_order: o.id });
+    }
+  } catch (e) {
+    console.warn('[sweep]', e.message);
+  }
+}
+
+const miss = missing();
+if (miss.length) console.warn('[config] Quyidagi muhit o\'zgaruvchilari kiritilmagan:', miss.join(', '));
+
+app.listen(config.port, () => {
+  console.log(`[server] ${config.storeName} listening on :${config.port}`);
+  setupBots().catch((e) => console.warn('[bots]', e.message));
+  if (config.supabaseUrl && config.supabaseSecretKey) {
+    setInterval(sweep, 5 * 60_000).unref();
+  }
+});
+
+module.exports = app;

@@ -5,7 +5,6 @@ const { z } = require('zod');
 const multer = require('multer');
 const { sniffImage } = require('./util');
 const cache = require('./cache');
-const { reverseGeocode } = require('./geocode');
 const { db, must } = require('./db');
 const { config } = require('./config');
 const { verifyInitData } = require('./telegram');
@@ -233,17 +232,8 @@ function router() {
     lng: z.number().min(-180).max(180).optional().nullable(),
   });
   r.get('/addresses', wrap(async (req, res) => {
+    // koordinatali manzillar mini ilovada Yandex xaritasi orqali aniqlanadi (brauzerda)
     const list = must(await db().from('addresses').select('*').eq('user_id', req.user.telegram_id).order('created_at', { ascending: false }));
-    // faqat koordinata bilan saqlangan manzillarni qayta aniqlashga urinamiz
-    for (const a of list) {
-      if (a.lat != null && /^📍/.test(a.address)) {
-        const text = await reverseGeocode(a.lat, a.lng, req.user.lang);
-        if (text) {
-          a.address = text;
-          await db().from('addresses').update({ address: text }).eq('id', a.id);
-        }
-      }
-    }
     res.json({ addresses: list });
   }));
   r.post('/addresses', wrap(async (req, res) => {

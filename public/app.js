@@ -474,11 +474,33 @@
     draw();
   });
 
+  // Botdan kelgan (faqat koordinatali) manzillarni Yandex xaritasi orqali ko'cha/uyga aylantirish
+  async function fixAddresses(addresses) {
+    const st = S.boot.store;
+    const todo = addresses.filter((a) => a.lat != null && /^📍/.test(a.address));
+    if (!todo.length || !st.maps_key) return addresses;
+    try {
+      const ym = await loadYmaps(st.maps_key);
+      for (const a of todo) {
+        const res = await ym.geocode([a.lat, a.lng], { results: 1 });
+        const g = res.geoObjects.get(0);
+        if (!g) continue;
+        const loc = (g.getLocalities && g.getLocalities()[0]) || '';
+        const text = [...new Set([loc, g.properties.get('name')].filter(Boolean))].join(', ').slice(0, 250);
+        if (!text) continue;
+        a.address = text;
+        try { await api('/addresses/' + a.id, { method: 'PUT', body: { name: a.name, phone: a.phone, address: text, note: a.note || null, lat: a.lat, lng: a.lng } }); } catch (_) { /* ignore */ }
+      }
+    } catch (_) { /* xarita yuklanmasa — koordinata qoladi */ }
+    return addresses;
+  }
+
   // ---------- Rasmiylashtirish ----------
   route(/^\/checkout$/, async () => {
     setTab('cart'); backButton(true); $('#top').classList.add('hidden');
     view.replaceChildren(el('div', { class: 'spinner' }));
     const [items, { addresses }] = await Promise.all([cartProducts(), api('/addresses')]);
+    await fixAddresses(addresses);
     if (!items.length) return go('#/cart');
     if (!addresses.length) { toast(t('need_address')); return go('#/address/new?next=checkout'); }
 
@@ -733,6 +755,7 @@
     setTab('profile'); backButton(true); $('#top').classList.add('hidden');
     view.replaceChildren(el('div', { class: 'spinner' }));
     const { addresses } = await api('/addresses');
+    await fixAddresses(addresses);
     const pickIt = async (a) => { await api(`/addresses/${a.id}/default`, { method: 'POST' }); store.set('pickedAddress', a.id); go('#/checkout'); };
     view.replaceChildren(
       el('div', { style: 'display:flex;justify-content:space-between;align-items:center' },

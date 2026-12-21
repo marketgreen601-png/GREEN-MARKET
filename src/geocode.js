@@ -50,8 +50,13 @@ async function osm(lat, lng, lang) {
   }
 }
 
+let osmBlockedUntil = 0;
 async function reverseGeocode(lat, lng, lang = 'uz') {
-  const text = (await yandex(lat, lng, lang)) || (await osm(lat, lng, lang));
+  let text = await yandex(lat, lng, lang);
+  if (!text && Date.now() > osmBlockedUntil) {
+    text = await osm(lat, lng, lang);
+    if (!text) osmBlockedUntil = Date.now() + 30 * 60_000; // bloklangan bo'lsa, 30 daqiqa urinmaymiz
+  }
   return text ? text.slice(0, 250) : null;
 }
 

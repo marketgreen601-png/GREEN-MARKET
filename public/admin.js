@@ -18,11 +18,43 @@
     for (const k of kids.flat()) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
     return n;
   }
+  // ---------- ikonkalar (mijoz ilovasi bilan bir xil chiziqli uslub) ----------
+  const svg = (d, w = 22) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const IC = {
+    home: svg('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+    orders: svg('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'),
+    products: svg('<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>'),
+    menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    story: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'),
+    alert: svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'),
+    folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+    image: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>'),
+    settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    camera: svg('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>', 40),
+    cameraS: svg('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>', 20),
+    save: svg('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>', 20),
+    trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 18),
+    edit: svg('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', 18),
+    search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', 20),
+    chev: svg('<path d="m9 6 6 6-6 6"/>', 18),
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+    pin: svg('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>', 16),
+    pinL: svg('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>', 20),
+    chef: svg('<path d="M6 13.9A4 4 0 1 1 8.5 6a4 4 0 0 1 7 0A4 4 0 1 1 18 13.9V20H6z"/><path d="M6 17h12"/>', 20),
+    truck: svg('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/>', 20),
+    check: svg('<path d="M20 6 9 17l-5-5"/>', 20),
+    cash: svg('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>', 20),
+    store: svg('<path d="M3 9 4.5 4h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>', 20),
+    card: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', 20),
+    lock: svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 48),
+  };
+  const ico = (name, extra = '') => { const n = document.createElement('span'); n.className = 'ii ' + extra; n.innerHTML = IC[name]; return n; };
   const fmt = (n) => Number(n || 0).toLocaleString('ru-RU').replace(/,/g, ' ') + " so'm";
   const num = (v) => { const x = String(v ?? '').replace(/[^\d]/g, ''); return x === '' ? null : Number(x); };
   function toast(text, err) {
     document.querySelectorAll('.toast').forEach((x) => x.remove());
-    const d = el('div', { class: 'toast' + (err ? ' err' : '') }, text);
+    const d = el('div', { class: 'toast' + (err ? ' err' : '') }, err ? null : ico('check', 'okc'), text);
     document.body.append(d); setTimeout(() => d.remove(), 2300);
     try { TG.HapticFeedback.notificationOccurred(err ? 'error' : 'success'); } catch (_) {}
   }
@@ -49,7 +81,7 @@
   function gate() {
     tabsEl.replaceChildren(); titleEl.textContent = 'Admin';
     view.replaceChildren(el('div', { class: 'gate' }, el('div', {},
-      el('div', { style: 'font-size:48px' }, '🔐'),
+      el('div', { style: 'color:var(--brand);display:grid;place-items:center' }, ico('lock')),
       el('h2', {}, 'Kirish kerak'),
       el('p', {}, initData
         ? 'Sessiya tugagan. Admin botda /start bosing va parolni kiriting.'
@@ -75,12 +107,12 @@
   }
 
   // ---------- navigatsiya ----------
-  const TABS = [['home', '🏠', 'Asosiy'], ['orders', '📦', 'Buyurtmalar'], ['products', '🛒', 'Mahsulotlar'], ['more', '☰', 'Yana']];
+  const TABS = [['home', 'home', 'Asosiy'], ['orders', 'orders', 'Buyurtmalar'], ['products', 'products', 'Mahsulotlar'], ['more', 'menu', 'Yana']];
   let current = 'home';
   const stack = [];
   function tabs() {
     tabsEl.replaceChildren(...TABS.map(([k, i, tx]) => el('button', { class: k === current ? 'active' : '', onclick: () => { stack.length = 0; open(k); } },
-      el('span', { style: 'font-size:20px' }, i), tx)));
+      ico(i), tx)));
   }
   async function open(page, arg, push = false) {
     if (push) stack.push([current, null]);
@@ -100,7 +132,7 @@
   const loadCats = async () => { cats = (await api('/categories')).categories; return cats; };
 
   const ST = { awaiting_payment: ["To'lov kutilmoqda", 'y'], new: ['Yangi', 'r'], in_progress: ['Tayyorlanmoqda', 'y'], delivering: ["Yo'lda", 'y'], done: ['Yetkazildi', 'g'], cancelled: ['Bekor', ''] };
-  const NEXT = { new: ['in_progress', '👨‍🍳 Tayyorlash'], in_progress: ['delivering', "🚚 Yo'lga chiqdi"], delivering: ['done', '✅ Yetkazildi'] };
+  const NEXT = { new: ['in_progress', 'Tayyorlash', 'chef'], in_progress: ['delivering', "Yo'lga chiqdi", 'truck'], delivering: ['done', 'Yetkazildi', 'check'] };
 
   const PAGES = {
     // ---------- Bosh sahifa ----------
@@ -113,10 +145,10 @@
           el('div', { class: 'kpi green' }, el('small', {}, 'Bugungi savdo'), el('b', {}, fmt(s.today_revenue))),
           el('div', { class: 'kpi' }, el('small', {}, 'Bugungi buyurtmalar'), el('b', {}, s.today_orders))),
         el('div', { class: 'tiles' },
-          el('button', { class: 'tile', onclick: () => sub('product', null) }, el('div', { class: 'ti' }, '＋'), el('b', {}, "Mahsulot qo'shish"), el('small', {}, 'Rasm, nom, narx')),
-          el('button', { class: 'tile', onclick: () => open('orders') }, el('div', { class: 'ti' }, '📦'), el('b', {}, 'Buyurtmalar', fresh ? el('span', { class: 'cnt' }, fresh) : null), el('small', {}, `${act.orders.length} ta faol`)),
-          el('button', { class: 'tile', onclick: () => sub('story', null) }, el('div', { class: 'ti' }, '⭕'), el('b', {}, "Istoriya qo'shish"), el('small', {}, 'Doirachali rasmlar')),
-          el('button', { class: 'tile', onclick: () => sub('low') }, el('div', { class: 'ti' }, '⚠️'), el('b', {}, 'Kam qolganlar', s.low_stock.length ? el('span', { class: 'cnt' }, s.low_stock.length) : null), el('small', {}, '5 tadan kam'))));
+          el('button', { class: 'tile', onclick: () => sub('product', null) }, el('div', { class: 'ti' }, ico('plus')), el('b', {}, "Mahsulot qo'shish"), el('small', {}, 'Rasm, nom, narx')),
+          el('button', { class: 'tile', onclick: () => open('orders') }, el('div', { class: 'ti' }, ico('orders')), el('b', {}, 'Buyurtmalar', fresh ? el('span', { class: 'cnt' }, fresh) : null), el('small', {}, `${act.orders.length} ta faol`)),
+          el('button', { class: 'tile', onclick: () => sub('story', null) }, el('div', { class: 'ti' }, ico('story')), el('b', {}, "Istoriya qo'shish"), el('small', {}, 'Doirachali rasmlar')),
+          el('button', { class: 'tile', onclick: () => sub('low') }, el('div', { class: 'ti warn' }, ico('alert')), el('b', {}, 'Kam qolganlar', s.low_stock.length ? el('span', { class: 'cnt' }, s.low_stock.length) : null), el('small', {}, '5 tadan kam'))));
     },
 
     async low() {
@@ -124,7 +156,7 @@
       const s = await api('/stats');
       view.replaceChildren(...(s.low_stock.length
         ? s.low_stock.map((p) => el('div', { class: 'prow', onclick: () => sub('productById', p.id) }, el('div', { class: 'pi' }, el('b', {}, p.name)), el('span', { class: 'tag r' }, p.stock + ' ta')))
-        : [el('div', { class: 'empty' }, 'Hammasi yetarli 👍')]));
+        : [el('div', { class: 'empty' }, 'Hammasi yetarli')]));
     },
 
     // ---------- Buyurtmalar ----------
@@ -147,7 +179,7 @@
           el('div', { class: 'row total' }, el('span', {}, 'Jami'), el('span', { class: 'v' }, fmt(o.total)))),
         el('div', { class: 'box' }, el('h3', {}, 'Manzil'),
           el('div', { style: 'line-height:1.6' }, o.address.address, o.address.note ? el('div', { style: 'color:var(--muted)' }, "Mo'ljal: " + o.address.note) : null),
-          o.address.lat != null ? el('a', { class: 'btn outline', style: 'margin-top:10px;text-decoration:none', href: `https://yandex.uz/maps/?pt=${Number(o.address.lng)},${Number(o.address.lat)}&z=17&l=map`, target: '_blank' }, "📍 Xaritada ko'rish") : null,
+          o.address.lat != null ? el('a', { class: 'btn outline', style: 'margin-top:10px;text-decoration:none', href: `https://yandex.uz/maps/?pt=${Number(o.address.lng)},${Number(o.address.lat)}&z=17&l=map`, target: '_blank' }, ico('pinL'), "Xaritada ko'rish") : null,
           o.comment ? el('div', { class: 'note' }, 'Izoh: ' + o.comment) : null));
     },
 
@@ -160,13 +192,13 @@
       const search = el('input', { value: state.q, placeholder: 'Nomi yoki shtrix-kod…', type: 'search', enterkeyhint: 'search' });
       let tmr; search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => PAGES.products({ ...state, q: search.value.trim() }), 400); });
       view.replaceChildren(
-        el('label', { class: 'srch' }, '🔍', search),
+        el('label', { class: 'srch' }, ico('search', 'mut'), search),
         cats.length ? el('div', { class: 'chips2', style: 'margin-bottom:12px' },
           el('button', { class: !state.cat ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: null }) }, 'Hammasi'),
           ...cats.map((c) => el('button', { class: state.cat === c.id ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: c.id }) }, c.name))) : null,
         el('div', { class: 'note', style: 'margin:0 0 8px' }, `Jami: ${total} ta`),
         ...(products.length ? products.map(productRow) : [el('div', { class: 'empty' }, "Mahsulot yo'q. Pastdagi tugma bilan qo'shing.")]),
-        el('button', { class: 'fab', onclick: () => sub('product', null) }, '＋ Mahsulot'));
+        el('button', { class: 'fab', onclick: () => sub('product', null) }, ico('plus'), 'Mahsulot'));
       if (state.q) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
     },
 
@@ -180,7 +212,7 @@
       if (!cats.length) await loadCats();
       p = p ? { ...p } : { active: true, vat_percent: 12, stock: null, price: null, category_id: null };
       const photo = el('button', { class: 'photo', type: 'button' });
-      const paintPhoto = () => photo.replaceChildren(p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('div', { style: 'text-align:center' }, el('div', { style: 'font-size:40px' }, '📷'), 'Rasm qo\'shish'));
+      const paintPhoto = () => photo.replaceChildren(p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('div', { style: 'text-align:center;display:grid;justify-items:center;gap:6px' }, ico('camera'), 'Rasm qo\'shish'));
       paintPhoto();
       photo.addEventListener('click', async () => { const u = await pickImage(); if (u) { p.image_url = u; paintPhoto(); } });
 
@@ -196,7 +228,7 @@
           const n = (window.prompt('Yangi turkum nomi:') || '').trim();
           if (!n) return;
           try { const { category } = await api('/categories', { method: 'POST', body: { name: n.slice(0, 80) } }); cats.push(category); p.category_id = category.id; paintCats(); } catch (e) { toast(errText(e.message), true); }
-        } }, '＋ Yangi'));
+        } }, ico('plus'), 'Yangi'));
       paintCats();
       const desc = el('textarea', { rows: 3, maxlength: 2000 }); desc.value = p.description || '';
       const barcode = inp(p.barcode, { maxlength: 32, inputmode: 'numeric' });
@@ -205,7 +237,7 @@
       const vat = inp(p.vat_percent ?? 12, { inputmode: 'numeric' });
       const units = inp(p.units, { inputmode: 'numeric' });
 
-      const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, '💾 Saqlash');
+      const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
       save.addEventListener('click', async () => {
         const body = {
           name: name.value.trim(), price: num(price.value), stock: num(stock.value) ?? 0, category_id: p.category_id || null,
@@ -218,7 +250,7 @@
         save.disabled = true;
         try {
           await api('/products' + (p.id ? '/' + p.id : ''), { method: p.id ? 'PUT' : 'POST', body });
-          toast('Saqlandi ✅'); back();
+          toast('Saqlandi'); back();
         } catch (e) { toast(errText(e.message), true); save.disabled = false; }
       });
       const fld = (label, input) => el('label', { class: 'fld' }, el('span', {}, label), input);
@@ -234,19 +266,19 @@
             el('div', { class: 'two' }, fld('QQS %', vat), fld("O'lchov birligi", units)),
             fld('Shtrix-kod', barcode), fld('Tavsif', desc),
             el('div', { class: 'note' }, 'MXIK va qadoq kodini tasnif.soliq.uz saytidan oling. Payme orqali sotish uchun kerak.'))),
-        p.id ? el('button', { class: 'danger-link', onclick: () => ask("Mahsulot sotuvdan olinsinmi?", async () => { await api('/products/' + p.id, { method: 'DELETE' }); toast('Sotuvdan olindi'); back(); }) }, '🗑 Sotuvdan olish') : null,
+        p.id ? el('button', { class: 'danger-link', onclick: () => ask("Mahsulot sotuvdan olinsinmi?", async () => { await api('/products/' + p.id, { method: 'DELETE' }); toast('Sotuvdan olindi'); back(); }) }, ico('trash'), 'Sotuvdan olish') : null,
         el('div', { class: 'savebar' }, save));
     },
 
     // ---------- Yana ----------
     async more() {
       setTitle('Yana');
-      const item = (ic, tx, fn) => el('button', { class: 'li2', onclick: fn }, el('span', { class: 'ic' }, ic), el('span', { class: 'grow' }, tx), '›');
+      const item = (ic, tx, fn) => el('button', { class: 'li2', onclick: fn }, el('span', { class: 'ic' }, ico(ic)), el('span', { class: 'grow' }, tx), ico('chev', 'mut'));
       view.replaceChildren(el('div', { class: 'list' },
-        item('⭕', 'Istoriyalar', () => sub('stories')),
-        item('🗂', 'Turkumlar', () => sub('categories')),
-        item('🖼', 'Bannerlar', () => sub('banners')),
-        item('⚙️', 'Sozlamalar', () => sub('settings'))));
+        item('story', 'Istoriyalar', () => sub('stories')),
+        item('folder', 'Turkumlar', () => sub('categories')),
+        item('image', 'Bannerlar', () => sub('banners')),
+        item('settings', 'Sozlamalar', () => sub('settings'))));
     },
 
     async stories() {
@@ -257,7 +289,7 @@
         el('div', { class: 'sgrid' },
           ...stories.map((s) => el('button', { class: 'story' + (s.active ? '' : ' seen'), onclick: () => sub('story', s) },
             el('div', { class: 'ring' }, s.slides[0] ? el('img', { src: s.slides[0], alt: '' }) : el('div', {})), el('span', {}, s.title)))),
-        el('button', { class: 'fab', onclick: () => sub('story', null) }, '＋ Istoriya'));
+        el('button', { class: 'fab', onclick: () => sub('story', null) }, ico('plus'), 'Istoriya'));
     },
 
     async story(s) {
@@ -268,22 +300,22 @@
       const thumbs = el('div', { class: 'thumbs2' });
       const paint = () => thumbs.replaceChildren(
         ...s.slides.map((u, i) => el('div', {}, el('img', { src: u, alt: '' }), el('button', { class: 'rm', onclick: () => { s.slides.splice(i, 1); paint(); } }, '×'))),
-        s.slides.length < 10 ? el('button', { class: 'addslide', onclick: async () => { const u = await pickImage(); if (u) { s.slides.push(u); paint(); } } }, '＋') : null);
+        s.slides.length < 10 ? el('button', { class: 'addslide', onclick: async () => { const u = await pickImage(); if (u) { s.slides.push(u); paint(); } } }, ico('plus')) : null);
       paint();
       const prod = el('select', {}, el('option', { value: '' }, '— mahsulotsiz —'), ...products.map((p) => el('option', { value: p.id, selected: p.id === s.product_id }, p.name)));
-      const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, '💾 Saqlash');
+      const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
       save.addEventListener('click', async () => {
         const body = { title: title.value.trim(), slides: s.slides, product_id: prod.value || null, active: true, sort: s.sort || 0 };
         if (!body.title) return toast('Sarlavha yozing', true);
         if (!body.slides.length && !body.product_id) return toast("Kamida bitta rasm qo'shing", true);
         save.disabled = true;
-        try { await api('/stories' + (s.id ? '/' + s.id : ''), { method: s.id ? 'PUT' : 'POST', body }); toast('Saqlandi ✅'); back(); } catch (e) { toast(errText(e.message), true); save.disabled = false; }
+        try { await api('/stories' + (s.id ? '/' + s.id : ''), { method: s.id ? 'PUT' : 'POST', body }); toast('Saqlandi'); back(); } catch (e) { toast(errText(e.message), true); save.disabled = false; }
       });
       view.replaceChildren(
         el('label', { class: 'fld' }, el('span', {}, 'Sarlavha (doiracha ostida chiqadi)'), title),
         el('div', { class: 'fld' }, el('span', {}, 'Rasmlar (tik, 9:16, asl sifatda)'), thumbs),
         el('label', { class: 'fld' }, el('span', {}, '"Sotib olish" tugmasi uchun mahsulot'), prod),
-        s.id ? el('button', { class: 'danger-link', onclick: () => ask("Istoriya o'chirilsinmi?", async () => { await api('/stories/' + s.id, { method: 'DELETE' }); toast("O'chirildi"); back(); }) }, "🗑 O'chirish") : null,
+        s.id ? el('button', { class: 'danger-link', onclick: () => ask("Istoriya o'chirilsinmi?", async () => { await api('/stories/' + s.id, { method: 'DELETE' }); toast("O'chirildi"); back(); }) }, ico('trash'), "O'chirish") : null,
         el('div', { class: 'savebar' }, save));
     },
 
@@ -304,8 +336,8 @@
             const n = (window.prompt('Yangi nom:', c.name) || '').trim();
             if (!n) return;
             await api('/categories/' + c.id, { method: 'PUT', body: { name: n, subtitle: c.subtitle, sort: c.sort, active: c.active } }); PAGES.categories();
-          } }, '✏️'),
-          el('button', { class: 'btn outline small', style: 'color:var(--danger)', onclick: () => ask(`"${c.name}" o'chirilsinmi? Mahsulotlar o'chmaydi.`, async () => { await api('/categories/' + c.id, { method: 'DELETE' }); PAGES.categories(); }) }, '🗑'))));
+          } }, ico('edit')),
+          el('button', { class: 'btn outline small', style: 'color:var(--danger)', onclick: () => ask(`"${c.name}" o'chirilsinmi? Mahsulotlar o'chmaydi.`, async () => { await api('/categories/' + c.id, { method: 'DELETE' }); PAGES.categories(); }) }, ico('trash')))));
     },
 
     async banners() {
@@ -315,8 +347,8 @@
         el('div', { class: 'note', style: 'margin:0 0 12px' }, 'Bosh sahifadagi katta reklama rasmlari. Eni bo\'yiga nisbatan 2.4:1 bo\'lgani yaxshi.'),
         ...banners.map((b) => el('div', { class: 'box', style: 'padding:8px' },
           el('img', { src: b.image_url, alt: '', style: 'width:100%;border-radius:12px;aspect-ratio:2.4/1;object-fit:cover' }),
-          el('button', { class: 'danger-link', onclick: () => ask("Banner o'chirilsinmi?", async () => { await api('/banners/' + b.id, { method: 'DELETE' }); PAGES.banners(); }) }, "🗑 O'chirish"))),
-        el('button', { class: 'fab', onclick: async () => { const u = await pickImage(); if (u) { await api('/banners', { method: 'POST', body: { image_url: u } }); toast("Qo'shildi"); PAGES.banners(); } } }, '＋ Banner'));
+          el('button', { class: 'danger-link', onclick: () => ask("Banner o'chirilsinmi?", async () => { await api('/banners/' + b.id, { method: 'DELETE' }); PAGES.banners(); }) }, ico('trash'), "O'chirish"))),
+        el('button', { class: 'fab', onclick: async () => { const u = await pickImage(); if (u) { await api('/banners', { method: 'POST', body: { image_url: u } }); toast("Qo'shildi"); PAGES.banners(); } } }, ico('plus'), 'Banner'));
     },
 
     async settings() {
@@ -334,7 +366,7 @@
       const payme = el('input', { type: 'checkbox' }); payme.checked = s.payme_enabled;
       const fld = (label, input) => el('label', { class: 'fld' }, el('span', {}, label), input);
       const dec = (v) => (String(v).trim() === '' ? null : Number(String(v).replace(',', '.')));
-      const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, '💾 Saqlash');
+      const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
       save.addEventListener('click', async () => {
         const body = {
           store_name: f.store_name.value.trim(), support_phone: f.support_phone.value.replace(/[\s()-]/g, ''),
@@ -343,17 +375,17 @@
           max_delivery_km: dec(f.max_delivery_km.value) ?? 30, store_lat: dec(f.store_lat.value), store_lng: dec(f.store_lng.value),
           cash_enabled: cash.checked, payme_enabled: payme.checked,
         };
-        try { await api('/settings', { method: 'PUT', body }); toast('Saqlandi ✅'); } catch (e) { toast(errText(e.message), true); }
+        try { await api('/settings', { method: 'PUT', body }); toast('Saqlandi'); } catch (e) { toast(errText(e.message), true); }
       });
       view.replaceChildren(
-        el('h3', {}, "🏪 Do'kon"), fld("Do'kon nomi", f.store_name), fld('Yordam telefoni', f.support_phone),
-        el('h3', {}, '🚚 Yetkazib berish'),
+        el('h3', { class: 'sh' }, ico('store'), "Do'kon"), fld("Do'kon nomi", f.store_name), fld('Yordam telefoni', f.support_phone),
+        el('h3', { class: 'sh' }, ico('truck'), 'Yetkazib berish'),
         el('div', { class: 'two' }, fld("Boshlang'ich narx", f.delivery_base_fee), fld('Har 1 km uchun', f.delivery_per_km)),
         el('div', { class: 'two' }, fld('Bepul — shu summadan', f.free_delivery_from), fld('Eng uzoq masofa, km', f.max_delivery_km)),
         fld('Eng kam buyurtma summasi', f.min_order),
         el('div', { class: 'two' }, fld("Do'kon lat", f.store_lat), fld("Do'kon lng", f.store_lng)),
         el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Koordinatani Yandex yoki Google xaritada do'koningizni bosib olasiz."),
-        el('h3', {}, "💳 To'lov"),
+        el('h3', { class: 'sh' }, ico('card'), "To'lov"),
         el('label', { class: 'switch' }, "Naqd to'lov", cash),
         el('label', { class: 'switch' }, 'Payme', payme),
         el('div', { class: 'savebar' }, save));
@@ -372,7 +404,7 @@
       tmr = setTimeout(async () => { try { await api('/products/' + p.id, { method: 'PATCH', body: { stock } }); p.stock = stock; } catch (e) { toast(errText(e.message), true); } }, 600);
     };
     return el('div', { class: 'prow' + (p.active ? '' : ' off') },
-      p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', onclick: () => sub('product', p) }) : el('div', { class: 'noimg', onclick: () => sub('product', p) }, '📷'),
+      p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', onclick: () => sub('product', p) }) : el('div', { class: 'noimg', onclick: () => sub('product', p) }, ico('cameraS')),
       el('div', { class: 'pi', onclick: () => sub('product', p) }, el('b', {}, p.name), el('div', { class: 'pr' }, fmt(p.price))),
       el('div', { class: 'qs' }, el('button', { onclick: () => change(-1) }, '−'), val, el('button', { onclick: () => change(1) }, '+')));
   }
@@ -380,19 +412,19 @@
   function orderCard(o, detail = false) {
     const [stText, stCls] = ST[o.status] || [o.status, ''];
     const act = async (path, body) => {
-      try { await api(`/orders/${o.id}/${path}`, { method: 'POST', body }); toast('Saqlandi ✅'); if (detail) PAGES.order(o.id); else PAGES.orders(); } catch (e) { toast(errText(e.message), true); }
+      try { await api(`/orders/${o.id}/${path}`, { method: 'POST', body }); toast('Saqlandi'); if (detail) PAGES.order(o.id); else PAGES.orders(); } catch (e) { toast(errText(e.message), true); }
     };
     const nx = NEXT[o.status];
     const acts = el('div', { class: 'acts' });
-    if (nx) acts.append(el('button', { class: 'btn', onclick: () => act('status', { status: nx[0] }) }, nx[1]));
-    if (o.payment_method === 'cash' && o.payment_status === 'unpaid' && o.status !== 'cancelled') acts.append(el('button', { class: 'btn outline', onclick: () => act('cash-paid') }, "💵 To'landi"));
+    if (nx) acts.append(el('button', { class: 'btn', onclick: () => act('status', { status: nx[0] }) }, ico(nx[2]), nx[1]));
+    if (o.payment_method === 'cash' && o.payment_status === 'unpaid' && o.status !== 'cancelled') acts.append(el('button', { class: 'btn outline', onclick: () => act('cash-paid') }, ico('cash'), "To'landi"));
     const cancelBtn = (o.status !== 'done' && o.status !== 'cancelled')
       ? el('button', { class: 'danger-link', style: 'margin:4px 0 0', onclick: () => ask('Buyurtma bekor qilinsinmi?', () => act('status', { status: 'cancelled' })) }, 'Bekor qilish') : null;
     return el('div', { class: 'ocard' },
       el('div', { class: 'otop', onclick: () => { if (!detail) sub('order', o.id); } },
         el('div', {}, el('div', { class: 'num' }, '#' + o.number), el('div', { class: 'note', style: 'margin:2px 0 0' }, new Date(o.created_at).toLocaleString('ru-RU'))),
         el('div', { style: 'text-align:right' }, el('div', { class: 'sum' }, fmt(o.total)), el('span', { class: 'tag ' + stCls }, stText))),
-      el('div', { class: 'who' }, '👤 ', o.address.name, ' · ', el('a', { href: 'tel:' + o.address.phone }, o.address.phone), el('br'), '📍 ', o.address.address),
+      el('div', { class: 'who' }, el('div', { class: 'wl' }, ico('user', 'mut'), o.address.name, ' · ', el('a', { href: 'tel:' + o.address.phone }, o.address.phone)), el('div', { class: 'wl' }, ico('pin', 'mut'), o.address.address)),
       el('div', {}, el('span', { class: 'tag ' + (o.payment_status === 'paid' ? 'g' : '') }, (o.payment_method === 'payme' ? 'Payme' : 'Naqd') + ' · ' + (o.payment_status === 'paid' ? "to'langan" : o.payment_status === 'refunded' ? 'qaytarilgan' : "to'lanmagan"))),
       acts, cancelBtn);
   }

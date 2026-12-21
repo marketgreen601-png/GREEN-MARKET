@@ -511,7 +511,7 @@
         el('div', { class: 'row' }, el('span', {}, t('payment')), el('span', { class: 'v' }, (o.payment_method === 'payme' ? 'Payme' : t('cash_short')) + ' · ' + t('ps_' + o.payment_status)))),
       el('div', { class: 'box' }, el('h3', {}, t('address')),
         el('div', { class: 'addr' }, el('div', { class: 'pin', html: ICON.pin }), el('div', {}, el('b', {}, o.address.name), o.address.phone, el('br'), o.address.address))),
-      el('button', { class: 'btn outline', onclick: () => (TG && TG.openLink ? TG.openLink(o.receipt_url) : window.open(o.receipt_url)) }, t('open_receipt')));
+      el('button', { class: 'btn outline', onclick: () => (TG && TG.openLink ? TG.openLink(o.receipt_url) : window.open(o.receipt_url)) }, icon('box'), t('open_receipt')));
   });
 
   // ---------- Saralanganlar ----------
@@ -590,7 +590,7 @@
     const st = S.boot.store;
     const support = el('div', { class: 'hidden support' },
       el('div', { style: 'font-weight:700;margin-bottom:10px' }, st.support_phone),
-      el('a', { class: 'btn', href: 'tel:' + st.support_phone, style: 'text-decoration:none' }, t('call')));
+      el('a', { class: 'btn', href: 'tel:' + st.support_phone, style: 'text-decoration:none' }, icon('phone'), t('call')));
     view.replaceChildren(
       el('div', { class: 'kicker' }, st.name),
       el('div', { class: 'page-title' }, t('my_profile')),
@@ -678,7 +678,7 @@
     const entrance = el('input', { maxlength: 5, inputmode: 'numeric' });
     const floor = el('input', { maxlength: 5, inputmode: 'numeric' });
     const geoInfo = el('div', { class: 'note' });
-    const geoBtn = el('button', { class: 'btn outline', type: 'button' }, t('locate'));
+    const geoBtn = el('button', { class: 'btn outline', type: 'button' }, icon('pin'), t('locate'));
 
     // ---- Yandex xarita: belgini uy ustiga qo'yish va manzilni avtomatik aniqlash ----
     const st = S.boot.store;

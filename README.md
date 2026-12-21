@@ -32,6 +32,7 @@ supabase/schema.sql — ma'lumotlar bazasi sxemasi
 | `ADMIN_PASSWORD` | admin bot paroli (kamida 12 belgi) | **HA** |
 | `SUPABASE_SECRET_KEY` | Supabase → Settings → API Keys → secret | **HA** |
 | `PAYME_KEY` | Payme kassa kaliti (test yoki asosiy) | **HA** |
+| `YANDEX_MAPS_KEY` | Yandex Maps JS API kaliti (brauzerda ko'rinadi, kabinetda domen bilan cheklang) | qisman |
 
 Maxfiy qiymatlar faqat Render'da turadi — kodga, GitHub'ga yoki chatga yozilmaydi.
 

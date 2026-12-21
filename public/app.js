@@ -673,10 +673,59 @@
       address: el('textarea', { rows: 3, maxlength: 300, placeholder: t('addr_ph') }),
       note: el('input', { maxlength: 300, placeholder: t('landmark_ph') }),
     };
+    const apt = el('input', { maxlength: 10, inputmode: 'numeric' });
+    const entrance = el('input', { maxlength: 5, inputmode: 'numeric' });
+    const floor = el('input', { maxlength: 5, inputmode: 'numeric' });
     const geoInfo = el('div', { class: 'note' });
     const geoBtn = el('button', { class: 'btn outline', type: 'button' }, t('locate'));
+
+    // ---- Yandex xarita: belgini uy ustiga qo'yish va manzilni avtomatik aniqlash ----
+    const st = S.boot.store;
+    let ymap = null;
+    const mapBox = el('div', { class: 'mapbox' }, el('div', { class: 'map', id: 'ymap' }), el('div', { class: 'map-pin', html: ICON.pin }));
+    const mapSearch = el('input', { type: 'search', placeholder: t('map_search'), enterkeyhint: 'search' });
+    const mapNote = el('div', { class: 'note' }, t('map_hint'));
+    let geoSeq = 0;
+    async function reverse(coords) {
+      lat = coords[0]; lng = coords[1];
+      const my = ++geoSeq;
+      mapNote.textContent = t('finding');
+      try {
+        const res = await window.ymaps.geocode(coords, { results: 1 });
+        if (my !== geoSeq) return;
+        const g = res.geoObjects.get(0);
+        if (g) {
+          const loc = (g.getLocalities && g.getLocalities()[0]) || '';
+          const name = g.properties.get('name') || '';
+          f.address.value = [loc, name].filter(Boolean).join(', ').slice(0, 250);
+        }
+        mapNote.textContent = t('map_hint');
+      } catch (_) { mapNote.textContent = t('map_hint'); }
+    }
+    function panTo(la, lo) {
+      if (ymap) { ymap.setCenter([la, lo], 17, { duration: 300 }); reverse([la, lo]); } else { lat = la; lng = lo; }
+    }
+    if (st.maps_key) {
+      loadYmaps(st.maps_key).then((ym) => {
+        const center = st.store_lat != null ? [st.store_lat, st.store_lng] : [41.311081, 69.240562];
+        ymap = new ym.Map(mapBox.firstChild, { center, zoom: 15, controls: ['zoomControl'] }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
+        ymap.events.add('actionend', () => reverse(ymap.getCenter()));
+        reverse(center);
+      }).catch(() => { mapSearch.parentNode && mapSearch.parentNode.remove(); mapNote.remove(); mapBox.replaceWith(el('div', { class: 'note', style: 'color:var(--danger)' }, t('map_fail'))); });
+      mapSearch.addEventListener('keydown', async (e) => {
+        if (e.key !== 'Enter' || !window.ymaps || !mapSearch.value.trim()) return;
+        e.preventDefault();
+        try {
+          // qidiruv O'zbekiston hududi bilan cheklangan
+          const res = await window.ymaps.geocode(mapSearch.value.trim().slice(0, 120), { results: 1, boundedBy: [[37.1, 55.9], [45.6, 73.2]], strictBounds: true });
+          const g = res.geoObjects.get(0);
+          if (g) { const c = g.geometry.getCoordinates(); panTo(c[0], c[1]); mapSearch.blur(); } else toast(t('nothing_found'), true);
+        } catch (_) { toast(t('map_fail'), true); }
+      });
+    }
+
     geoBtn.addEventListener('click', () => {
-      const ok = (la, lo) => { lat = la; lng = lo; geoInfo.textContent = `${t('located')} (${la.toFixed(5)}, ${lo.toFixed(5)})`; };
+      const ok = (la, lo) => { panTo(la, lo); geoInfo.textContent = `${t('located')} (${la.toFixed(5)}, ${lo.toFixed(5)})`; };
       const fail = () => { geoInfo.textContent = t('locate_fail'); };
       const lm = TG && TG.LocationManager;
       if (lm && typeof lm.init === 'function') {
@@ -695,22 +744,53 @@
       if (f.address.value.trim().length < 3) return toast(t('enter_address'), true);
       save.disabled = true;
       try {
-        const { address } = await api('/addresses', { method: 'POST', body: { name: f.name.value.trim() || t('me'), phone, address: f.address.value.trim(), note: f.note.value.trim() || null, lat, lng } });
+        const extra = [
+          apt.value.trim() && `${t('apt_s')} ${apt.value.trim()}`,
+          entrance.value.trim() && `${entrance.value.trim()}-${t('entrance_s')}`,
+          floor.value.trim() && `${floor.value.trim()}-${t('floor_s')}`,
+        ].filter(Boolean).join(', ');
+        const fullAddress = [f.address.value.trim(), extra].filter(Boolean).join(', ').slice(0, 300);
+        const { address } = await api('/addresses', { method: 'POST', body: { name: f.name.value.trim() || t('me'), phone, address: fullAddress, note: f.note.value.trim() || null, lat, lng } });
         S.boot.user.phone = phone;
         toast(t('address_saved'));
         if (next) { store.set('pickedAddress', address.id); go('#/checkout'); } else go('#/addresses');
       } catch (e) { toast(errText(e.message), true); save.disabled = false; }
     });
     view.replaceChildren(el('div', { class: 'page-title' }, t('new_address')),
+      st.maps_key ? el('div', { class: 'box' },
+        el('h3', {}, t('pick_on_map')),
+        el('label', { class: 'f', style: 'margin-bottom:10px' }, mapSearch),
+        mapBox, mapNote, el('div', { style: 'margin-top:10px' }, geoBtn), geoInfo) : null,
+      el('div', { class: 'box' },
+        el('label', { class: 'f' }, el('span', {}, t('address')), f.address),
+        el('div', { class: 'three' },
+          el('label', { class: 'f' }, el('span', {}, t('apt')), apt),
+          el('label', { class: 'f' }, el('span', {}, t('entrance')), entrance),
+          el('label', { class: 'f' }, el('span', {}, t('floor')), floor)),
+        el('label', { class: 'f' }, el('span', {}, t('landmark')), f.note),
+        st.maps_key ? null : geoBtn, st.maps_key ? null : geoInfo),
       el('div', { class: 'box' },
         el('label', { class: 'f' }, el('span', {}, t('receiver')), f.name),
         el('label', { class: 'f' }, el('span', {}, t('phone')), f.phone),
-        el('label', { class: 'f' }, el('span', {}, t('address')), f.address),
-        el('label', { class: 'f' }, el('span', {}, t('landmark')), f.note),
-        geoBtn, geoInfo,
         el('div', { class: 'note' }, t('new_default'))),
       save);
   });
+
+  // Yandex Maps 2.1 ni faqat kerak bo'lganda yuklaymiz
+  let ymapsPromise = null;
+  function loadYmaps(key) {
+    if (window.ymaps && window.ymaps.Map) return Promise.resolve(window.ymaps);
+    if (ymapsPromise) return ymapsPromise;
+    ymapsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = `https://api-maps.yandex.ru/2.1/?apikey=${encodeURIComponent(key)}&lang=${LANG === 'ru' ? 'ru_RU' : 'uz_UZ'}&csp=true`;
+      s.onload = () => window.ymaps.ready(() => resolve(window.ymaps));
+      s.onerror = () => { ymapsPromise = null; reject(new Error('MAP')); };
+      document.head.append(s);
+      setTimeout(() => reject(new Error('MAP_TIMEOUT')), 15000);
+    });
+    return ymapsPromise;
+  }
 
   // ---------- Ishga tushirish ----------
   async function boot() {

@@ -41,6 +41,8 @@ window.I18N = {
     e_OUT_OF_ZONE: 'Manzil yetkazib berish hududidan tashqarida', e_ADDRESS_NOT_FOUND: 'Manzilni tanlang', e_TOO_MANY_PENDING: "Avval to'lanmagan buyurtmalarni yakunlang",
     e_VALIDATION: "Ma'lumotlar noto'g'ri kiritilgan", e_UNAUTHORIZED: 'Sessiya tugadi, ilovani qayta oching', e_CANNOT_CANCEL: "Bu buyurtmani bekor qilib bo'lmaydi",
     e_PAYMENT_IN_PROGRESS: "To'lov jarayonda", e_TOO_MANY_ADDRESSES: "Ko'pi bilan 10 ta manzil", e_PAYMENT_DISABLED: "Bu to'lov usuli vaqtincha o'chirilgan",
+    map_hint: "Xaritani suring: belgini aynan uyingiz ustiga qo'ying", map_search: 'Manzilni qidirish (ko\'cha, mahalla, mo\'ljal)', finding: 'Manzil aniqlanmoqda…',
+    map_fail: "Xaritani yuklab bo'lmadi. Manzilni qo'lda yozing.", apt: 'Xonadon', entrance: 'Podyezd', floor: 'Qavat', apt_s: 'xonadon', entrance_s: 'podyezd', floor_s: 'qavat', pick_on_map: "Xaritadan belgilang",
     e_ONLY_JPG_PNG_WEBP: 'Faqat JPG, PNG yoki WEBP rasm', e_FILE_TOO_LARGE: 'Fayl 2 MB dan katta', e_default: "Xatolik yuz berdi, qayta urinib ko'ring",
   },
   ru: {
@@ -83,6 +85,8 @@ window.I18N = {
     e_OUT_OF_ZONE: 'Адрес вне зоны доставки', e_ADDRESS_NOT_FOUND: 'Выберите адрес', e_TOO_MANY_PENDING: 'Сначала завершите неоплаченные заказы',
     e_VALIDATION: 'Данные введены неверно', e_UNAUTHORIZED: 'Сессия истекла, откройте приложение заново', e_CANNOT_CANCEL: 'Этот заказ нельзя отменить',
     e_PAYMENT_IN_PROGRESS: 'Идёт оплата', e_TOO_MANY_ADDRESSES: 'Не более 10 адресов', e_PAYMENT_DISABLED: 'Этот способ оплаты временно отключён',
+    map_hint: 'Двигайте карту: поставьте метку точно на ваш дом', map_search: 'Поиск адреса (улица, махалля, ориентир)', finding: 'Определяем адрес…',
+    map_fail: 'Не удалось загрузить карту. Введите адрес вручную.', apt: 'Квартира', entrance: 'Подъезд', floor: 'Этаж', apt_s: 'кв.', entrance_s: 'подъезд', floor_s: 'этаж', pick_on_map: 'Отметьте на карте',
     e_ONLY_JPG_PNG_WEBP: 'Только изображения JPG, PNG или WEBP', e_FILE_TOO_LARGE: 'Файл больше 2 МБ', e_default: 'Произошла ошибка, попробуйте ещё раз',
   },
 };

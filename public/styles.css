@@ -194,3 +194,11 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 .mi.danger{color:var(--danger)}
 .mi.danger .mi-ico{background:#fdecec;color:var(--danger)}
 .support{padding:4px 10px 12px}
+
+/* ---------- Xarita ---------- */
+.mapbox{position:relative;height:300px;border-radius:14px;overflow:hidden;background:#e9ecea;border:1px solid var(--line)}
+.mapbox .map{position:absolute;inset:0}
+.map-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);z-index:5;pointer-events:none;color:#fff;background:var(--brand);width:40px;height:40px;border-radius:50% 50% 50% 0;rotate:-45deg;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.map-pin svg{rotate:45deg}
+.map-pin::after{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:rgba(0,0,0,.35);left:-2px;bottom:-6px;rotate:45deg}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}

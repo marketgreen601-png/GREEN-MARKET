@@ -23,10 +23,13 @@ app.use(helmet({
     useDefaults: true,
     directives: {
       'default-src': ["'self'"],
-      'script-src': ["'self'", 'https://telegram.org'],
-      'style-src': ["'self'", "'unsafe-inline'"],
-      'img-src': ["'self'", 'data:', 'https:'],
-      'connect-src': ["'self'"],
+      // Yandex Maps 2.1 (csp=true) uchun rasmiy ruxsat etilgan domenlar
+      'script-src': ["'self'", 'https://telegram.org', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://yastatic.net', 'https://suggest-maps.yandex.ru'],
+      'style-src': ["'self'", "'unsafe-inline'", 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://yastatic.net'],
+      'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+      'connect-src': ["'self'", 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://*.maps.yandex.net', 'https://suggest-maps.yandex.ru', 'https://search-maps.yandex.ru'],
+      'worker-src': ["'self'", 'blob:', 'data:', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://yastatic.net'],
+      'frame-src': ['https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru'],
       'frame-ancestors': ['https://web.telegram.org', 'https://*.telegram.org'],
       'form-action': ["'self'"],
     },

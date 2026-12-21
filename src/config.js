@@ -30,6 +30,8 @@ const config = {
     .filter(Boolean),
 
   storeName: env('STORE_NAME', 'GREEN MARKET'),
+  // Yandex Maps JS API kaliti brauzerda ochiq bo'ladi — kabinetda domen bo'yicha cheklang
+  yandexMapsKey: env('YANDEX_MAPS_KEY'),
 };
 
 config.paymeCheckoutUrl = config.paymeTestMode

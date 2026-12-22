@@ -5,7 +5,7 @@ const { z } = require('zod');
 const multer = require('multer');
 const { sniffImage } = require('./util');
 const cache = require('./cache');
-const { reverseGeocode } = require('./geocode');
+const { reverseGeocode, reverseParts } = require('./geocode');
 const { db, must } = require('./db');
 const { config } = require('./config');
 const yandex = require('./yandex-delivery');
@@ -235,8 +235,9 @@ function router() {
   const geoLimiter = require('express-rate-limit')({ windowMs: 60_000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => String(req.user.telegram_id) });
   r.get('/geocode', geoLimiter, wrap(async (req, res) => {
     const q = z.object({ lat: z.coerce.number().min(37).max(46), lng: z.coerce.number().min(55).max(74) }).parse(req.query); // faqat O'zbekiston hududi
-    const text = await reverseGeocode(q.lat, q.lng, req.user.lang);
-    res.json({ address: text });
+    const parts = await reverseParts(q.lat, q.lng, req.user.lang);
+    const text = parts ? parts.text : await reverseGeocode(q.lat, q.lng, req.user.lang);
+    res.json({ address: text, parts: parts || null });
   }));
 
   r.get('/products/:id', wrap(async (req, res) => {

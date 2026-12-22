@@ -938,8 +938,7 @@
     }
     async function serverReverse(la, lo) {
       try {
-        const { address } = await api(`/geocode?lat=${la.toFixed(6)}&lng=${lo.toFixed(6)}`);
-        return address || null;
+        return await api(`/geocode?lat=${la.toFixed(6)}&lng=${lo.toFixed(6)}`);
       } catch (_) { return null; }
     }
     // Yandex javobidan shahar, ko'cha va uy raqamini ajratib olish
@@ -961,10 +960,12 @@
       const dist = (c) => window.ymaps.coordSystem.geo.getDistance(coords, c);
       const all = [];
       const add = (res) => { if (!res) return; res.geoObjects.each((g) => all.push({ g, p: yParts(g), c: g.geometry.getCoordinates() })); };
+      let err = null;
       const [h, any] = await Promise.all([
-        window.ymaps.geocode(coords, { kind: 'house', results: 5 }).catch(() => null),
-        window.ymaps.geocode(coords, { results: 5 }).catch(() => null),
+        window.ymaps.geocode(coords, { kind: 'house', results: 5 }).catch((e) => { err = e; return null; }),
+        window.ymaps.geocode(coords, { results: 5 }).catch((e) => { err = e; return null; }),
       ]);
+      if (err && !h && !any) return { none: true, err: String((err && (err.message || err.statusText || err.status)) || err).slice(0, 80) };
       add(h); add(any);
       if (!all.length) return { none: true };
       all.forEach((x) => { x.d = dist(x.c); });
@@ -980,7 +981,14 @@
       const osmP = osmReverse(coords[0], coords[1]); // parallel
       let y = null;
       try { y = await yandexAddr(coords, opts.snap || 60); } catch (_) { y = null; }
-      const osm = await osmP;
+      let osm = await osmP;
+      // Yandex brauzerda uy bermasa — serverdagi Yandex HTTP Geokoder (YANDEX_GEOCODER_KEY)
+      let srv = null;
+      if (!(y && y.hasHouse)) {
+        const r = await serverReverse(coords[0], coords[1]);
+        srv = r && r.parts;
+        if (srv) y = { city: srv.city, street: srv.street, house: srv.house, hasHouse: !!srv.house, name: '' };
+      }
       if (my !== geoSeq && !opts.snap) return;
       // belgini uy ustiga yopishtirish (faqat "aniqlash" tugmasida)
       if (opts.snap && y && y.hasHouse && y.d <= opts.snap) {
@@ -999,7 +1007,7 @@
       mapNote.textContent = house ? t('map_hint') : t('house_missing');
       // tashxis uchun (koordinatasiz): Yandex nima qaytardi
       if (opts.snap) {
-        try { fetch('/api/client-log', { method: 'POST', headers: { Authorization: 'tma ' + initData, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'geo', msg: `y:${y ? (y.none ? 'none' : `${y.n}obj/${y.nh}house kind=${y.kind} street=${!!y.street}`) : 'err'} osm:${osm ? `street=${!!osm.street} house=${!!osm.house}` : 'none'} house=${!!house}` }) }); } catch (_) {}
+        try { fetch('/api/client-log', { method: 'POST', headers: { Authorization: 'tma ' + initData, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'geo', msg: `y:${y ? (y.none ? 'none ' + (y.err || '') : `${y.n || 0}obj/${y.nh || 0}house kind=${y.kind} street=${!!y.street}`) : 'err'} srv:${srv ? 'ok' : 'no'} osm:${osm ? `street=${!!osm.street} house=${!!osm.house}` : 'none'} house=${!!house}` }) }); } catch (_) {}
       }
       return [text, house].filter(Boolean).join(', ');
     }

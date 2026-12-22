@@ -4,12 +4,12 @@
 const { config } = require('./config');
 
 let yandexBadUntil = 0;
-async function yandex(lat, lng, lang) {
+async function yandex(lat, lng, lang, asParts = false) {
   // alohida "API Геокодера" kaliti bo'lsa — o'sha, bo'lmasa xarita kaliti
   const key = config.yandexGeocoderKey || config.yandexMapsKey;
   if (!key || Date.now() < yandexBadUntil) return null;
   const url = `https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(key)}`
-    + `&geocode=${lng},${lat}&format=json&results=1&lang=${lang === 'ru' ? 'ru_RU' : 'uz_UZ'}`;
+    + `&geocode=${lng},${lat}&format=json&results=1${asParts ? '&kind=house' : ''}&lang=${lang === 'ru' ? 'ru_RU' : 'uz_UZ'}`;
   try {
     const res = await fetch(url, { headers: { Referer: `${config.publicUrl}/` }, signal: AbortSignal.timeout(6000) });
     if (!res.ok) {
@@ -22,11 +22,13 @@ async function yandex(lat, lng, lang) {
     const g = j?.response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
     if (!g) return null;
     const comps = g.metaDataProperty?.GeocoderMetaData?.Address?.Components || [];
-    const locality = comps.find((c) => c.kind === 'locality')?.name || comps.find((c) => c.kind === 'province')?.name;
+    const last = (k) => { const c = comps.filter((x) => x.kind === k); return c.length ? c[c.length - 1].name : null; };
+    const locality = last('locality') || last('province');
     // faqat shahar/viloyat qaytsa (ko'chasiz) — zaxiraga o'tamiz
     const hasStreet = comps.some((c) => c.kind === 'street' || c.kind === 'house');
     if (!hasStreet) return null;
-    return [...new Set([locality, g.name].filter(Boolean))].join(', ') || null;
+    const text = [...new Set([locality, g.name].filter(Boolean))].join(', ') || null;
+    return asParts ? { text, city: locality, street: last('street'), house: last('house') } : text;
   } catch (e) {
     console.warn('[geocode] yandex error:', e.message);
     return null;
@@ -88,4 +90,9 @@ async function reverseGeocode(lat, lng, lang = 'uz') {
   return text ? text.slice(0, 250) : null;
 }
 
-module.exports = { reverseGeocode };
+/** Uy darajasidagi manzil qismlari (faqat Yandex HTTP Geokoder kaliti bo'lsa). */
+async function reverseParts(lat, lng, lang = 'uz') {
+  return yandex(lat, lng, lang, true);
+}
+
+module.exports = { reverseGeocode, reverseParts };

@@ -198,7 +198,7 @@
     paint();
 
     return el('div', { class: 'card', onclick: () => openProduct(p) },
-      el('div', { class: 'img' }, p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy' }) : null, heart),
+      el('div', { class: 'img' }, p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', decoding: 'async' }) : null, heart),
       el('div', { class: 'body' },
         el('div', { class: 'meta' }, el('span', {}, p.unit === 'kg' ? t('by_weight') : (p.barcode || '')), el('span', { class: 'left' }, p.stock > 0 ? (p.stock <= (p.unit === 'kg' ? 5 : 20) ? t(p.unit === 'kg' ? 'left_kg' : 'left', { n: r3(p.stock) }) : '') : t('sold_out'))),
         el('div', { class: 'name' }, p.name),
@@ -388,7 +388,7 @@
     const wrap = $('#storiesRow');
     if (!wrap) return;
     wrap.replaceChildren(...S.boot.stories.map((s, i) => el('button', { class: 'story' + (S.seenStories.has(s.id) ? ' seen' : ''), onclick: () => openStories(i) },
-      el('div', { class: 'ring' }, el('img', { src: s.slides[0], alt: '', loading: 'lazy' })),
+      el('div', { class: 'ring' }, el('img', { src: s.slides[0], alt: '', loading: 'lazy', decoding: 'async' })),
       el('span', {}, s.title))));
   }
 
@@ -891,7 +891,10 @@
         const street = a.road || a.pedestrian || a.street;
         const house = a.house_number;
         const parts = [city, area, street && house ? `${street}, ${house}` : (street || (house ? `${house}-uy` : null))].filter(Boolean);
-        return parts.length ? [...new Set(parts)].join(', ') : null;
+        // do'kon, kafe, dorixona va h.k. bo'lsa — uning nomi ham
+        const place = j.name && ['shop', 'amenity', 'office', 'tourism', 'leisure', 'craft', 'healthcare'].includes(j.category) ? j.name : null;
+        const text = [place, ...new Set(parts)].filter(Boolean).join(', ');
+        return text ? { text, place } : null;
       } catch (_) { return null; }
     }
     async function serverReverse(la, lo) {
@@ -900,31 +903,54 @@
         return address || null;
       } catch (_) { return null; }
     }
-    async function reverse(coords) {
+    // Yandex: eng yaqin UYni topadi (kind=house) — belgi aynan bino ustiga "yopishadi"
+    async function yHouse(coords, radius) {
+      if (!window.ymaps || !window.ymaps.geocode) return null;
+      try {
+        const res = await window.ymaps.geocode(coords, { kind: 'house', results: 1 });
+        const g = res.geoObjects.get(0);
+        if (!g) return null;
+        const c = g.geometry.getCoordinates();
+        const d = window.ymaps.coordSystem.geo.getDistance(coords, c);
+        if (radius != null && d > radius) return null;
+        const loc = (g.getLocalities && g.getLocalities()[0]) || '';
+        return { coords: c, dist: d, text: [...new Set([loc, g.properties.get('name') || ''].filter(Boolean))].join(', ') };
+      } catch (_) { return null; }
+    }
+    async function reverse(coords, opts = {}) {
       lat = coords[0]; lng = coords[1];
       const my = ++geoSeq;
       mapNote.textContent = t('finding');
       let text = null;
+      const osmP = osmReverse(coords[0], coords[1]); // parallel
       try {
         if (window.ymaps && window.ymaps.geocode) {
-          const res = await window.ymaps.geocode(coords, { results: 1 });
-          const g = res.geoObjects.get(0);
-          if (g) {
-            const loc = (g.getLocalities && g.getLocalities()[0]) || '';
-            text = [...new Set([loc, g.properties.get('name') || ''].filter(Boolean))].join(', ');
+          const h = await yHouse(coords, opts.snap ? null : 60);
+          if (h) {
+            text = h.text;
+            if (opts.snap && h.dist <= opts.snap) { lat = h.coords[0]; lng = h.coords[1]; if (ymap) ymap.setCenter(h.coords, 18, { duration: 250 }); geoSeq++; }
+          } else {
+            const res = await window.ymaps.geocode(coords, { results: 1 });
+            const g = res.geoObjects.get(0);
+            if (g) {
+              const loc = (g.getLocalities && g.getLocalities()[0]) || '';
+              text = [...new Set([loc, g.properties.get('name') || ''].filter(Boolean))].join(', ');
+            }
           }
         }
-      } catch (_) { /* Yandex ishlamasa — server */ }
-      if (!text) text = await osmReverse(coords[0], coords[1]);
+      } catch (_) { /* Yandex ishlamasa — zaxira */ }
+      const osm = await osmP;
+      if (osm && osm.place && text) text = `${osm.place}, ${text}`;
+      if (!text && osm) text = osm.text;
       if (!text) text = await serverReverse(coords[0], coords[1]);
-      if (my !== geoSeq) return;
+      if (my !== geoSeq && !opts.snap) return;
       if (text) f.address.value = text.slice(0, 250);
       mapNote.textContent = t('map_hint');
       return text;
     }
-    function panTo(la, lo) {
-      if (ymap) ymap.setCenter([la, lo], 17, { duration: 300 });
-      return reverse([la, lo]);
+    function panTo(la, lo, opts) {
+      if (ymap) ymap.setCenter([la, lo], 18, { duration: 300 });
+      return reverse([la, lo], opts);
     }
     if (st.maps_key) {
       loadYmaps(st.maps_key).then((ym) => {
@@ -950,23 +976,45 @@
       });
     }
 
-    geoBtn.addEventListener('click', () => {
-      const ok = async (la, lo) => {
-        geoInfo.textContent = t('finding');
-        const text = await panTo(la, lo);
-        geoInfo.textContent = text ? `${t('located')}: ${text}` : `${t('located')} (${la.toFixed(5)}, ${lo.toFixed(5)}). ${t('addr_manual')}`;
-        if (text) f.address.focus({ preventScroll: true });
-      };
-      const fail = () => { geoInfo.textContent = t('locate_fail'); };
-      const lm = TG && TG.LocationManager;
-      if (lm && typeof lm.init === 'function') {
+    // Aniq joylashuv: GPS bir necha soniya tinglanadi, eng aniq o'lchov olinadi
+    function bestFix(maxMs = 9000, goodM = 15) {
+      return new Promise((resolve) => {
+        let best = null, done = false, id = null;
+        const finish = () => { if (done) return; done = true; if (id != null) navigator.geolocation.clearWatch(id); resolve(best); };
+        const on = (p) => {
+          const c = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 9999 };
+          if (!best || c.acc < best.acc) { best = c; geoInfo.textContent = `${t('finding')} ±${Math.round(c.acc)} m`; }
+          if (c.acc <= goodM) finish();
+        };
+        try {
+          id = navigator.geolocation.watchPosition(on, () => finish(), { enableHighAccuracy: true, maximumAge: 0, timeout: maxMs });
+        } catch (_) { finish(); }
+        setTimeout(finish, maxMs);
+      });
+    }
+    function tgFix() {
+      return new Promise((resolve) => {
+        const lm = TG && TG.LocationManager;
+        if (!lm || typeof lm.init !== 'function') return resolve(null);
         lm.init(() => {
-          if (!lm.isLocationAvailable) return fail();
-          lm.getLocation((loc) => (loc ? ok(loc.latitude, loc.longitude) : fail()));
+          if (!lm.isLocationAvailable) return resolve(null);
+          lm.getLocation((loc) => resolve(loc ? { lat: loc.latitude, lng: loc.longitude, acc: loc.horizontal_accuracy || 50 } : null));
         });
-      } else if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition((p) => ok(p.coords.latitude, p.coords.longitude), fail, { timeout: 10000 });
-      } else fail();
+      });
+    }
+    geoBtn.addEventListener('click', async () => {
+      geoBtn.disabled = true;
+      geoInfo.textContent = t('finding');
+      let fix = navigator.geolocation ? await bestFix() : null;
+      if (!fix || fix.acc > 80) { const tf = await tgFix(); if (tf && (!fix || tf.acc < fix.acc)) fix = tf; }
+      geoBtn.disabled = false;
+      if (!fix) { geoInfo.textContent = t('locate_fail'); return; }
+      // aniqlik doirasidagi eng yaqin uyga yopishtiriladi (eng ko'pi 60 m)
+      const snap = Math.min(60, Math.max(25, fix.acc));
+      const text = await panTo(fix.lat, fix.lng, { snap });
+      const accTxt = `±${Math.round(fix.acc)} m`;
+      geoInfo.textContent = text ? `${t('located')} (${accTxt}): ${text}` : `${t('located')} (${accTxt}). ${t('addr_manual')}`;
+      if (fix.acc > 60) geoInfo.textContent += ' ' + t('move_pin');
     });
     const save = el('button', { class: 'btn' }, t('save'));
     save.addEventListener('click', async () => {

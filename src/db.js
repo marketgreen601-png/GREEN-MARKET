@@ -26,10 +26,12 @@ function must({ data, error }) {
   return data;
 }
 
-async function audit(actor, action, details) {
-  try {
-    await db().from('audit_log').insert({ actor, action, details });
-  } catch (_) { /* audit hech qachon asosiy ishni to'xtatmaydi */ }
+/** Audit yozuvi fonda yoziladi — javobni kutib turmaydi. */
+function audit(actor, action, details) {
+  Promise.resolve()
+    .then(() => db().from('audit_log').insert({ actor, action, details }))
+    .then((r) => { if (r && r.error) console.warn('[audit]', r.error.message); }, (e) => console.warn('[audit]', e.message));
+  return Promise.resolve();
 }
 
 module.exports = { db, must, audit };

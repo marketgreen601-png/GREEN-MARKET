@@ -118,6 +118,8 @@ app.listen(config.port, () => {
   setupBots().catch((e) => console.warn('[bots]', e.message));
   // MXIK katalogini oldindan xotiraga yuklash — birinchi skaner tez bo'lsin
   setTimeout(() => { try { require('./mxik').search('olma', 1); } catch (e) { console.warn('[mxik]', e.message); } }, 2000);
+  // eski katta rasmlarni bir marta siqish (fon rejimida)
+  setTimeout(() => { require('./images').migrateLargeImages().then((n) => { if (n) { console.log('[images] optimized', n); require('./cache').clear(''); } }).catch((e) => console.warn('[images]', e.message)); }, 20000);
   if (config.supabaseUrl && config.supabaseSecretKey) {
     setInterval(sweep, 5 * 60_000).unref();
   }

@@ -267,15 +267,17 @@ function router() {
   }));
 
   // ---- Rasm yuklash ----
-  // rasmlar siqilmasdan, asl sifatda saqlanadi (4K gacha, 15 MB)
+  // rasm telefon ekrani uchun optimallashtiriladi (1600 px, WebP) — tez ochiladi
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
   const uploadLimiter = require('express-rate-limit')({ windowMs: 10 * 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
   r.post('/upload', uploadLimiter, upload.single('file'), wrap(async (req, res) => {
     if (!req.file) throw httpError(400, 'NO_FILE');
     const kind = sniffImage(req.file.buffer);
     if (!kind) throw httpError(400, 'ONLY_JPG_PNG_WEBP');
-    const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${kind.ext}`;
-    const { error } = await db().storage.from('media').upload(path, req.file.buffer, { contentType: kind.mime, upsert: false });
+    let img;
+    try { img = await require('./images').optimize(req.file.buffer); } catch (_) { throw httpError(400, 'BAD_IMAGE'); }
+    const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${img.ext}`;
+    const { error } = await db().storage.from('media').upload(path, img.buf, { contentType: img.mime, upsert: false, cacheControl: '31536000' });
     if (error) throw error;
     const { data } = db().storage.from('media').getPublicUrl(path);
     res.json({ url: data.publicUrl });

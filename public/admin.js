@@ -72,7 +72,24 @@
   };
   const errText = (m) => ERR[String(m).split(':')[0]] || 'Xatolik: ' + m;
 
+  // GET javoblari qisqa muddat xotirada turadi: menyular orasida qaytganda darhol ochiladi.
+  // Har qanday o'zgartirish (POST/PUT/PATCH/DELETE) keshni tozalaydi.
+  const GETC = new Map();
+  const GET_TTL = 20_000;
   async function api(path, opts = {}) {
+    const method = opts.method || 'GET';
+    if (method === 'GET' && !opts.fresh) {
+      const hit = GETC.get(path);
+      if (hit && Date.now() - hit.at < GET_TTL) return hit.p;
+      const p = apiRaw(path, opts).catch((e) => { GETC.delete(path); throw e; });
+      GETC.set(path, { at: Date.now(), p });
+      if (GETC.size > 60) GETC.delete(GETC.keys().next().value);
+      return p;
+    }
+    if (method !== 'GET') GETC.clear();
+    return apiRaw(path, opts);
+  }
+  async function apiRaw(path, opts = {}) {
     const isForm = opts.body instanceof FormData;
     const res = await fetch('/api/admin' + path, {
       method: opts.method || 'GET',
@@ -95,6 +112,22 @@
         : 'Panelni admin botdagi "🛠 Admin panelni ochish" tugmasi orqali oching.'))));
   }
 
+  // Yuklashdan oldin telefonning o'zida kichraytirish: 4 MB o'rniga ~0.4 MB yuboriladi
+  async function shrink(file) {
+    try {
+      if (!window.createImageBitmap) return file;
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      if (k === 1 && file.size < 900_000) { bmp.close && bmp.close(); return file; }
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close && bmp.close();
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+      return blob && blob.size < file.size ? blob : file;
+    } catch (_) { return file; }
+  }
+
   function pickImage(maxMb = 15) {
     return new Promise((resolve) => {
       const f = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
@@ -104,7 +137,7 @@
         if (file.size > maxMb * 1024 * 1024) { toast(`Rasm ${maxMb} MB dan katta`, true); return resolve(null); }
         toast('Rasm yuklanmoqda…');
         try {
-          const fd = new FormData(); fd.append('file', file);
+          const fd = new FormData(); fd.append('file', await shrink(file), 'image.jpg');
           const { url } = await api('/upload', { method: 'POST', body: fd });
           toast('Rasm yuklandi'); resolve(url);
         } catch (e) { toast(errText(e.message), true); resolve(null); }
@@ -503,7 +536,7 @@
       show(
         el('div', { class: 'note', style: 'margin:0 0 12px' }, 'Bosh sahifadagi katta reklama rasmlari. Eni bo\'yiga nisbatan 2.4:1 bo\'lgani yaxshi.'),
         ...banners.map((b) => el('div', { class: 'box', style: 'padding:8px' },
-          el('img', { src: b.image_url, alt: '', style: 'width:100%;border-radius:12px;aspect-ratio:2.4/1;object-fit:cover' }),
+          el('img', { src: b.image_url, alt: '', loading: 'lazy', decoding: 'async', style: 'width:100%;border-radius:12px;aspect-ratio:2.4/1;object-fit:cover' }),
           el('button', { class: 'danger-link', onclick: () => ask("Banner o'chirilsinmi?", async () => { await api('/banners/' + b.id, { method: 'DELETE' }); PAGES.banners(); }) }, ico('trash'), "O'chirish"))),
         el('button', { class: 'fab', onclick: async () => { const u = await pickImage(); if (u) { await api('/banners', { method: 'POST', body: { image_url: u } }); toast("Qo'shildi"); PAGES.banners(); } } }, ico('plus'), 'Banner'));
     },
@@ -531,7 +564,7 @@
         navigator.geolocation.getCurrentPosition((p) => {
           f.store_lat.value = p.coords.latitude.toFixed(6); f.store_lng.value = p.coords.longitude.toFixed(6);
           here.disabled = false; toast('Joylashuv olindi — Saqlashni bosing');
-        }, () => { here.disabled = false; toast("Joylashuvga ruxsat bering", true); }, { enableHighAccuracy: true, timeout: 15000 });
+        }, () => { here.disabled = false; toast("Joylashuvga ruxsat bering", true); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
       });
       const cash = el('input', { type: 'checkbox' }); cash.checked = s.cash_enabled;
       const payme = el('input', { type: 'checkbox' }); payme.checked = s.payme_enabled;
@@ -586,7 +619,7 @@
       tmr = setTimeout(async () => { try { await api('/products/' + p.id, { method: 'PATCH', body: { stock } }); p.stock = stock; } catch (e) { toast(errText(e.message), true); } }, 600);
     };
     return el('div', { class: 'prow' + (p.active ? '' : ' off') },
-      p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', onclick: () => sub('product', p) }) : el('div', { class: 'noimg', onclick: () => sub('product', p) }, ico('cameraS')),
+      p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', decoding: 'async', onclick: () => sub('product', p) }) : el('div', { class: 'noimg', onclick: () => sub('product', p) }, ico('cameraS')),
       el('div', { class: 'pi', onclick: () => sub('product', p) }, el('b', {}, p.name), el('div', { class: 'pr' }, fmt(p.price), p.unit === 'kg' ? el('span', { style: 'color:var(--muted);font-weight:600' }, ' / kg') : null, p.ikpu_code ? null : el('span', { class: 'tag r', style: 'margin-left:6px' }, "MXIK yo'q"))),
       el('div', { class: 'qs' }, el('button', { onclick: () => change(-1) }, '−'), val, el('button', { onclick: () => change(1) }, '+')));
   }

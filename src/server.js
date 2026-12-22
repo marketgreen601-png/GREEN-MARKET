@@ -26,10 +26,10 @@ app.use(helmet({
     directives: {
       'default-src': ["'self'"],
       // Yandex Maps 2.1 (csp=true) uchun Yandex hujjatlaridagi domenlar
-      'script-src': ["'self'", 'https://telegram.org', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://suggest-maps.yandex.ru', 'https://*.maps.yandex.net', 'https://yandex.ru', 'https://yastatic.net'],
+      'script-src': ["'self'", 'https://telegram.org', 'https://geocode-maps.yandex.ru', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://suggest-maps.yandex.ru', 'https://*.maps.yandex.net', 'https://yandex.ru', 'https://yastatic.net'],
       'style-src': ["'self'", "'unsafe-inline'", 'blob:', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://yastatic.net'],
       'img-src': ["'self'", 'data:', 'blob:', 'https:'],
-      'connect-src': ["'self'", 'https://nominatim.openstreetmap.org', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://suggest-maps.yandex.ru', 'https://*.maps.yandex.net', 'https://yandex.ru', 'https://*.taxi.yandex.net'],
+      'connect-src': ["'self'", 'https://nominatim.openstreetmap.org', 'https://geocode-maps.yandex.ru', 'https://api-maps.yandex.ru', 'https://*.api-maps.yandex.ru', 'https://suggest-maps.yandex.ru', 'https://*.maps.yandex.net', 'https://yandex.ru', 'https://*.taxi.yandex.net'],
       'worker-src': ["'self'", 'blob:'],
       'child-src': ['blob:'],
       'frame-src': ['https://api-maps.yandex.ru'],

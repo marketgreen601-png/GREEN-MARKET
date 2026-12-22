@@ -15,7 +15,7 @@ async function yandex(lat, lng, lang, asParts = false) {
     if (!res.ok) {
       const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
       console.warn(`[geocode] yandex HTTP ${res.status}: ${body}`);
-      if (res.status === 403) yandexBadUntil = Date.now() + 30 * 60_000; // kalit yaroqsiz — 30 daqiqa so'ramaymiz
+      if (res.status === 403) yandexBadUntil = Date.now() + 3 * 60_000; // kalit yaroqsiz (yangi kalit ~15 daqiqada faollashadi) — 3 daqiqa so'ramaymiz
       return null;
     }
     const j = await res.json();

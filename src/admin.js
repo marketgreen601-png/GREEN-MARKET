@@ -347,7 +347,12 @@ function router() {
     const existing = must(await db().from('products').select('*').in('barcode', variants).order('active', { ascending: false }).limit(1));
     if (existing.length) return res.json({ product: existing[0] });
     const res1 = mx.search(code, 25);
-    const exact = res1.find((x) => !x.similar) || null;
+    let exact = res1.find((x) => !x.similar) || null;
+    // lokal faylda yo'q bo'lsa — tasnif.soliq.uz katalogidan jonli qidiruv
+    if (!exact && /^\d{8,14}$/.test(code)) {
+      const live = await require('./tasnif').byBarcode(variants.filter((v) => /^\d{8,14}$/.test(v)));
+      if (live) exact = { ...live, cat: mx.categoryKey(live.code, live.name) };
+    }
     // karobka kodi bo'lsa — dona kodini saqlaymiz
     const unitCode = exact && exact.barcode ? exact.barcode : (variants.find((v) => v.length === 13) || code);
     const catKey = exact ? exact.cat : (res1[0] && res1[0].cat) || null;
@@ -356,7 +361,18 @@ function router() {
   // MXIK katalogidan qidirish (nom yoki shtrix-kod)
   r.get('/mxik', wrap(async (req, res) => {
     const { q } = z.object({ q: z.string().trim().min(1).max(80) }).parse(req.query);
-    res.json({ results: require('./mxik').search(q, 25) });
+    const mx = require('./mxik');
+    let results = mx.search(q, 25);
+    // lokal faylda kam natija bo'lsa — tasnif.soliq.uz dan qo'shimcha
+    if (results.filter((x) => !x.similar).length < 3) {
+      const seen = new Set(results.map((x) => x.code));
+      const live = /^\d{8,14}$/.test(q)
+        ? [await require('./tasnif').byBarcode(mx.barcodeVariants(q))].filter(Boolean)
+        : await require('./tasnif').byName(q, 20);
+      const extra = live.filter((x) => !seen.has(x.code)).map((x) => ({ ...x, cat: mx.categoryKey(x.code, x.name) }));
+      results = (/^\d{8,14}$/.test(q) ? [...extra, ...results] : [...results, ...extra]).slice(0, 40);
+    }
+    res.json({ results });
   }));
   r.get('/products/:id', wrap(async (req, res) => {
     const row = must(await db().from('products').select('*').eq('id', uuid.parse(req.params.id)).maybeSingle());

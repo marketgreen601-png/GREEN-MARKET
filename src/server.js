@@ -118,6 +118,12 @@ app.listen(config.port, () => {
   setupBots().catch((e) => console.warn('[bots]', e.message));
   // MXIK katalogini oldindan xotiraga yuklash — birinchi skaner tez bo'lsin
   setTimeout(() => { try { require('./mxik').search('olma', 1); } catch (e) { console.warn('[mxik]', e.message); } }, 2000);
+  // tasnif.soliq.uz jonli katalogiga ulanishni tekshirish (logga)
+  setTimeout(() => {
+    fetch('https://tasnif.soliq.uz/api/cls-api/elasticsearch/search?search=sut&page=0&size=1&lang=uz', { signal: AbortSignal.timeout(8000) })
+      .then(async (r) => console.log('[tasnif] check HTTP', r.status, (await r.text()).slice(0, 120).replace(/\s+/g, ' ')))
+      .catch((e) => console.warn('[tasnif] check failed:', e.message, e.cause && e.cause.code));
+  }, 5000);
   // eski katta rasmlarni bir marta siqish (fon rejimida)
   setTimeout(() => { require('./images').migrateLargeImages().then((n) => { if (n) { console.log('[images] optimized', n); require('./cache').clear(''); } }).catch((e) => console.warn('[images]', e.message)); }, 20000);
   if (config.supabaseUrl && config.supabaseSecretKey) {

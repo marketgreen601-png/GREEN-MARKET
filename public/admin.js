@@ -174,7 +174,7 @@
       // foydalanuvchi bu orada nom yozib qo'ygan bo'lsa — uni saqlab qolamiz
       const typed = document.querySelector('.fld input[maxlength="200"]');
       PAGES.product({
-        ...base, barcode: r.barcode || code, ikpu_code: m ? m.code : null,
+        ...base, barcode: r.barcode || code, ikpu_code: m ? m.code : null, package_code: m && m.package && m.package.code ? m.package.code : null,
         name: (typed && typed.value.trim()) || (m ? prettyName(m.name) : ''),
         _autoCat: r.cat || null,
         _scan: { code: r.barcode || code, mxik: m, similar: r.similar || [] },
@@ -369,7 +369,7 @@
       const findBtn = el('button', { type: 'button', class: 'btn outline', style: 'margin-bottom:12px' }, ico('search'), 'MXIK kodini katalogdan topish');
       const CATN = { fruits: 'Mevalar va sabzavotlar', meat: "Go'sht va parranda", fish: 'Baliq', dairy: 'Sut mahsulotlari', bread: 'Non va pishiriqlar', drinks: 'Ichimliklar', sweets: 'Shirinliklar', grocery: 'Bakaleya', tea: 'Choy va qahva', frozen: 'Muzlatilgan', home: 'Maishiy kimyo', hygiene: 'Gigiyena', snacks: 'Sneklar va semechka' };
       findBtn.addEventListener('click', () => mxikSheet(barcode.value.trim() || name.value.trim(), (r) => {
-        ikpu.value = r.code; ikpuName.textContent = r.name; toast('MXIK qo\'yildi');
+        ikpu.value = r.code; ikpuName.textContent = r.name; if (r.package && r.package.code && !pack.value.trim()) pack.value = r.package.code; toast('MXIK qo\'yildi');
         if (r.cat && !p.category_id) { applyAuto({ key: r.cat, name: CATN[r.cat] }); paintCats(); }
       }));
       barcode.addEventListener('change', async () => {
@@ -407,10 +407,10 @@
       const scanInfo = p._scan && p._scan.pending ? el('div', { class: 'scaninfo' }, el('div', { class: 'spinner', style: 'width:18px;height:18px;margin:2px 0;border-width:2px' }),
         el('div', {}, el('b', {}, `Shtrix-kod ${p._scan.code}`), 'Katalogdan qidirilmoqda…')) : p._scan ? el('div', { class: 'scaninfo' + (p._scan.mxik ? '' : ' warn') },
         ico(p._scan.mxik ? 'check' : 'alert'),
-        el('div', {}, el('b', {}, p._scan.mxik ? 'Katalogdan topildi' : 'Katalogda topilmadi'),
+        el('div', {}, el('b', {}, p._scan.mxik ? (p._scan.mxik.source === 'tasnif' ? 'tasnif.soliq.uz dan topildi' : 'Katalogdan topildi') : 'Katalogda topilmadi'),
           el('div', {}, p._scan.mxik ? `Shtrix-kod ${p._scan.code} · MXIK ${p._scan.mxik.code}. Narxi, soni va rasmini kiriting.` : `Shtrix-kod ${p._scan.code}. Aniq kod katalogda yo'q.`),
           !p._scan.mxik && p._scan.similar.length ? el('button', { class: 'btn small', style: 'margin-top:8px', onclick: () => mxikSheet(p._scan.code, (r) => {
-            ikpu.value = r.code; ikpuName.textContent = r.name; if (!name.value.trim()) name.value = prettyName(r.name); toast("MXIK qo'yildi");
+            ikpu.value = r.code; ikpuName.textContent = r.name; if (r.package && r.package.code && !pack.value.trim()) pack.value = r.package.code; if (!name.value.trim()) name.value = prettyName(r.name); toast("MXIK qo'yildi");
             if (r.cat && !p.category_id) { applyAuto({ key: r.cat, name: CATN[r.cat] }); paintCats(); }
           }) }, `Shu ishlab chiqaruvchining ${p._scan.similar.length} ta mahsuloti`) : null)) : null;
       const scanField = el('button', { type: 'button', class: 'scanbtn', 'aria-label': 'Skanerlash', onclick: async () => {

@@ -108,6 +108,35 @@
     });
   }
 
+  // ---------- MXIK qidiruvi ----------
+  function mxikSheet(initial, onPick) {
+    const bg = el('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } });
+    const q = el('input', { value: initial || '', placeholder: 'Nomi yoki shtrix-kod (masalan: olma, sut, 4780...)', type: 'search', enterkeyhint: 'search' });
+    const list = el('div', { style: 'max-height:55vh;overflow:auto;margin-top:10px' });
+    let tmr, seq = 0;
+    const run = async () => {
+      const text = q.value.trim();
+      if (text.length < 2) { list.replaceChildren(el('div', { class: 'note' }, 'Kamida 2 ta harf yozing')); return; }
+      const my = ++seq;
+      list.replaceChildren(el('div', { class: 'spinner', style: 'margin:20px auto' }));
+      try {
+        const { results } = await api('/mxik?q=' + encodeURIComponent(text));
+        if (my !== seq) return;
+        list.replaceChildren(...(results.length ? results.map((r) => el('button', { class: 'mxr', onclick: () => { bg.remove(); onPick(r); } },
+          el('b', {}, r.name), el('span', {}, r.code + (r.barcode ? ' · ' + r.barcode : '') + (r.weight ? ' · kg' : '')))) : [el('div', { class: 'note' }, "Topilmadi. Boshqa so'z bilan yozib ko'ring.")]));
+      } catch (e) { list.replaceChildren(el('div', { class: 'note' }, errText(e.message))); }
+    };
+    q.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(run, 350); });
+    bg.append(el('div', { class: 'sheet', style: 'padding:18px 16px calc(18px + var(--safe-b))' },
+      el('h3', { style: 'margin:0 0 10px' }, 'MXIK kodini topish'),
+      el('label', { class: 'srch', style: 'margin:0' }, ico('search', 'mut'), q),
+      el('div', { class: 'note', style: 'margin:6px 0 0' }, "Brendsiz umumiy kodlar (…000 bilan tugaydi) tepada. Qadoqlangan mahsulot uchun shtrix-kodini yozing."),
+      list));
+    document.body.append(bg);
+    run();
+    setTimeout(() => q.focus(), 250);
+  }
+
   // ---------- navigatsiya ----------
   const TABS = [['home', 'home', 'Asosiy'], ['orders', 'orders', 'Buyurtmalar'], ['products', 'products', 'Mahsulotlar'], ['more', 'menu', 'Yana']];
   let current = 'home';
@@ -249,6 +278,19 @@
       const desc = el('textarea', { rows: 3, maxlength: 2000 }); desc.value = p.description || '';
       const barcode = inp(p.barcode, { maxlength: 32, inputmode: 'numeric' });
       const ikpu = inp(p.ikpu_code, { maxlength: 17, inputmode: 'numeric', placeholder: '17 ta raqam' });
+      const ikpuName = el('div', { class: 'note', style: 'margin:-6px 0 10px' });
+      const findBtn = el('button', { type: 'button', class: 'btn outline', style: 'margin-bottom:12px' }, ico('search'), 'MXIK kodini katalogdan topish');
+      findBtn.addEventListener('click', () => mxikSheet(barcode.value.trim() || name.value.trim(), (r) => {
+        ikpu.value = r.code; ikpuName.textContent = r.name; toast('MXIK qo\'yildi');
+      }));
+      barcode.addEventListener('change', async () => {
+        const bc = barcode.value.trim();
+        if (ikpu.value.trim() || !/^\d{8,14}$/.test(bc)) return;
+        try {
+          const { results } = await api('/mxik?q=' + bc);
+          if (results[0] && results[0].barcode === bc) { ikpu.value = results[0].code; ikpuName.textContent = results[0].name; toast("Shtrix-kod bo'yicha MXIK topildi"); }
+        } catch (_) { /* ignore */ }
+      });
       const pack = inp(p.package_code, { maxlength: 32 });
       const vat = inp(p.vat_percent ?? 12, { inputmode: 'numeric' });
       const units = inp(p.units, { inputmode: 'numeric' });
@@ -280,7 +322,7 @@
         el('label', { class: 'switch' }, 'Sotuvda', active),
         el('details', { class: 'more' }, el('summary', {}, "Qo'shimcha (soliq cheki uchun)"),
           el('div', { style: 'margin-top:12px' },
-            fld('MXIK (ИКПУ) kodi', ikpu), fld('Qadoq kodi', pack),
+            findBtn, fld('MXIK (ИКПУ) kodi', ikpu), ikpuName, fld('Qadoq kodi', pack),
             el('div', { class: 'two' }, fld('QQS %', vat), fld("O'lchov birligi", units)),
             fld('Shtrix-kod', barcode), fld('Tavsif', desc),
             el('div', { class: 'note' }, 'MXIK va qadoq kodini tasnif.soliq.uz saytidan oling. Payme orqali sotish uchun kerak.'))),
@@ -449,7 +491,7 @@
     };
     return el('div', { class: 'prow' + (p.active ? '' : ' off') },
       p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', onclick: () => sub('product', p) }) : el('div', { class: 'noimg', onclick: () => sub('product', p) }, ico('cameraS')),
-      el('div', { class: 'pi', onclick: () => sub('product', p) }, el('b', {}, p.name), el('div', { class: 'pr' }, fmt(p.price), p.unit === 'kg' ? el('span', { style: 'color:var(--muted);font-weight:600' }, ' / kg') : null)),
+      el('div', { class: 'pi', onclick: () => sub('product', p) }, el('b', {}, p.name), el('div', { class: 'pr' }, fmt(p.price), p.unit === 'kg' ? el('span', { style: 'color:var(--muted);font-weight:600' }, ' / kg') : null, p.ikpu_code ? null : el('span', { class: 'tag r', style: 'margin-left:6px' }, "MXIK yo'q"))),
       el('div', { class: 'qs' }, el('button', { onclick: () => change(-1) }, '−'), val, el('button', { onclick: () => change(1) }, '+')));
   }
 

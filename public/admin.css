@@ -92,3 +92,7 @@ h3.sh .ii{color:var(--brand)}
 .danger-link{display:flex;align-items:center;gap:6px;justify-content:center}
 .ii.okc{color:var(--brand)}
 .qs button[disabled]{opacity:.3}
+.mxr{display:block;width:100%;text-align:left;padding:12px;border-bottom:1px solid var(--line)}
+.mxr b{display:block;font-size:14px;line-height:1.35}
+.mxr span{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.mxr:active{background:var(--tint)}

@@ -317,6 +317,11 @@ function router() {
     if (error) throw error;
     res.json({ products: data, total: count });
   }));
+  // MXIK katalogidan qidirish (nom yoki shtrix-kod)
+  r.get('/mxik', wrap(async (req, res) => {
+    const { q } = z.object({ q: z.string().trim().min(1).max(80) }).parse(req.query);
+    res.json({ results: require('./mxik').search(q, 25) });
+  }));
   r.get('/products/:id', wrap(async (req, res) => {
     const row = must(await db().from('products').select('*').eq('id', uuid.parse(req.params.id)).maybeSingle());
     if (!row) throw httpError(404, 'NOT_FOUND');

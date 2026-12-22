@@ -259,3 +259,6 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 .scan .ii{display:inline-grid;place-items:center}
 .scan .btn .ii{margin-right:4px}
 .scanq{flex:none;width:38px;height:38px;margin-right:-6px;border-radius:12px;background:var(--tint);color:var(--brand);display:grid;place-items:center}
+
+.closed-bar{background:#fff4e5;border:1px solid #ffd59e;color:#7a4b00;border-radius:16px;padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.closed-bar b{font-size:15px}

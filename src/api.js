@@ -11,7 +11,7 @@ const { config } = require('./config');
 const yandex = require('./yandex-delivery');
 const { verifyInitData } = require('./telegram');
 const {
-  getSettings, deliveryQuote, priceItems, paymeCheckoutUrl, loadOrderFull, notifyOrder, receiptUrl,
+  getSettings, storeHours, deliveryQuote, priceItems, paymeCheckoutUrl, loadOrderFull, notifyOrder, receiptUrl,
 } = require('./orders');
 
 const uuid = z.string().uuid();
@@ -165,6 +165,9 @@ function router() {
         min_order: settings.min_order,
         free_delivery_from: settings.free_delivery_from,
         store_delivery_min: settings.store_delivery_min,
+        open_time: storeHours(settings).open,
+        close_time: storeHours(settings).close,
+        orders_paused: !!settings.orders_paused,
         cash_enabled: settings.cash_enabled,
         payme_enabled: settings.payme_enabled && !!config.paymeMerchantId,
         maps_key: config.yandexMapsKey || null,
@@ -184,7 +187,8 @@ function router() {
       // birinchi ekran mahsulotlari ham shu so'rovda keladi — bitta so'rov kam
       listProducts({ limit: 300 }),
     ]);
-    res.json({ ...pub, user: userView(req.user), wishlist: must(wish).map((w) => w.product_id), products: first });
+    const hrs = storeHours(await getSettings());
+    res.json({ ...pub, store: { ...pub.store, is_open: hrs.is_open }, user: userView(req.user), wishlist: must(wish).map((w) => w.product_id), products: first });
   }));
 
   function listProducts(q) {
@@ -356,7 +360,7 @@ function router() {
       getSettings(), resolveAddress(req.user.telegram_id, body.address_id), priceItems(items),
     ]);
     const options = await deliveryOptions(settings, address, subtotal, items);
-    res.json({ subtotal, options });
+    res.json({ subtotal, options, hours: storeHours(settings) });
   }));
 
   r.post('/orders', orderLimiter, wrap(async (req, res) => {
@@ -370,6 +374,8 @@ function router() {
     const items = mergeItems(body.items);
 
     const settings = await getSettings();
+    const hrs = storeHours(settings);
+    if (!hrs.is_open) throw httpError(409, hrs.paused ? 'STORE_PAUSED' : `STORE_CLOSED:${hrs.open}-${hrs.close}`);
     if (body.payment === 'cash' && !settings.cash_enabled) throw httpError(400, 'PAYMENT_DISABLED');
     if (body.payment === 'payme' && (!settings.payme_enabled || !config.paymeMerchantId)) throw httpError(400, 'PAYMENT_DISABLED');
 

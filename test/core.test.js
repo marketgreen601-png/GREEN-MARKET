@@ -59,3 +59,15 @@ test('payme: auth & protocol errors (HTTP 200 always)', async () => {
   assert.equal((await r.json()).error.code, -32601);
   srv.close();
 });
+
+test('ish vaqti: 08:00–23:00 (UTC+5), to\'xtatish', () => {
+  const { storeHours } = require('../src/orders');
+  const at = (h, m = 0) => new Date(Date.UTC(2026, 11, 22, h - 5, m));
+  const s = { open_time: '08:00:00', close_time: '23:00:00' };
+  assert.equal(storeHours(s, at(7, 59)).is_open, false);
+  assert.equal(storeHours(s, at(8, 0)).is_open, true);
+  assert.equal(storeHours(s, at(22, 59)).is_open, true);
+  assert.equal(storeHours(s, at(23, 0)).is_open, false);
+  assert.equal(storeHours({ ...s, orders_paused: true }, at(12)).is_open, false);
+  assert.equal(storeHours({ open_time: '20:00', close_time: '02:00' }, at(25 - 24 + 24, 0)).is_open, true);
+});

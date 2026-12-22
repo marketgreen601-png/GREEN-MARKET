@@ -70,6 +70,7 @@
     const [k, extra] = String(code || '').split(':');
     if (k === 'OUT_OF_STOCK' && extra) return `${t('e_OUT_OF_STOCK')}: ${extra}`;
     if (k === 'MIN_ORDER' && extra) return `${t('e_MIN_ORDER')} (${fmt(extra)})`;
+    if (k === 'STORE_CLOSED') { const [o, c] = String(code).slice(13).split('-'); return t('closed_s', { open: o, close: c }); }
     if (k === 'STORE_MIN' && extra) return `${t('e_STORE_MIN')} (${fmt(extra)})`;
     const v = window.I18N[LANG]['e_' + k];
     return v || t('e_default');
@@ -409,6 +410,11 @@
     const cat = S.boot.categories.find((c) => c.id === S.category);
     const grid = el('div', { class: 'grid' });
     const parts = [];
+    const stH = S.boot.store;
+    if (stH.is_open === false) {
+      parts.push(el('div', { class: 'closed-bar' }, el('b', {}, stH.orders_paused ? t('paused_t') : t('closed_t')),
+        el('span', {}, stH.orders_paused ? t('paused_s') : t('closed_s', { open: stH.open_time, close: stH.close_time }))));
+    }
     if (!S.query && S.boot.banners.length) {
       parts.push(el('div', { class: 'banners' }, ...S.boot.banners.map((b) => el('div', {
         class: 'banner',
@@ -618,11 +624,15 @@
       const n = items.length;
       const opts = quote && quote.options;
       const cur = opts ? opts[delivery] : null;
-      const ok = !!(cur && cur.available);
-      const fee = ok ? Number(cur.fee || 0) : 0;
+      const hrs = quote && quote.hours;
+      const closed = hrs && !hrs.is_open;
+      const ok = !!(cur && cur.available) && !closed;
+      const fee = cur && cur.available ? Number(cur.fee || 0) : 0;
       submit.textContent = payment === 'payme' ? t('pay_payme') : t('place_order');
       submit.disabled = !ok;
       show(
+        closed ? el('div', { class: 'closed-bar' }, el('b', {}, hrs.paused ? t('paused_t') : t('closed_t')),
+          el('span', {}, hrs.paused ? t('paused_s') : t('closed_s', { open: hrs.open, close: hrs.close }))) : null,
         el('div', { class: 'page-title' }, t('dl_title')),
         el('div', {}, dopt('store'), dopt('yandex')),
         delivery === 'yandex' && ok ? el('div', { class: 'note', style: 'margin:-2px 2px 10px' }, t('dl_taxi_note')) : null,
@@ -641,9 +651,9 @@
           el('h3', { style: 'font-size:22px' }, t('your_order')),
           el('div', { class: 'row' }, el('span', {}, t('n_items', { n })), el('span', { class: 'v' }, quote && !quote.error ? fmt(quote.subtotal) : '…')),
           el('div', { class: 'row' }, el('span', {}, delivery === 'yandex' ? t('dl_yandex') : t('dl_store')),
-            el('span', { class: 'v' }, ok ? (fee ? fmt(fee) : t('free')) : '…')),
+            el('span', { class: 'v' }, cur && cur.available ? (fee ? fmt(fee) : t('free')) : '…')),
           quote && quote.error ? el('div', { class: 'note', style: 'color:var(--danger)' }, errText(quote.error)) : null,
-          el('div', { class: 'row total' }, el('span', {}, t('total')), el('span', { class: 'v' }, ok ? fmt(quote.subtotal + fee) : '…')),
+          el('div', { class: 'row total' }, el('span', {}, t('total')), el('span', { class: 'v' }, cur && cur.available ? fmt(quote.subtotal + fee) : '…')),
           el('div', { style: 'margin-top:14px' }, submit),
           el('div', { class: 'note' }, t('consent'))));
     }

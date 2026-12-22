@@ -538,6 +538,9 @@ function router() {
     yandex_enabled: z.boolean().optional(),
     yandex_class: z.enum(['courier', 'express']).optional(),
     taxi_class: z.enum(['econom', 'business', 'comfortplus', 'minivan']).optional(),
+    open_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    close_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    orders_paused: z.boolean().optional(),
   });
   r.get('/settings', wrap(async (_req, res) => res.json({ settings: must(await db().from('settings').select('*').eq('id', 1).single()) })));
   r.put('/settings', json, wrap(async (req, res) => {

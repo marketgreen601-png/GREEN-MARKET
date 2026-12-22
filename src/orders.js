@@ -69,6 +69,19 @@ function deliveryQuote(settings, address, subtotal) {
   return { ok: true, km, fee };
 }
 
+/** Do'kon ish vaqti (O'zbekiston vaqti, UTC+5). Yarim tundan o'tadigan jadval ham ishlaydi (masalan 20:00–02:00). */
+function storeHours(settings, now = new Date()) {
+  const toMin = (t) => { const [h, m] = String(t || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
+  const open = toMin(settings.open_time || '08:00');
+  const close = toMin(settings.close_time || '23:00');
+  const local = new Date(now.getTime() + 5 * 3600_000);
+  const cur = local.getUTCHours() * 60 + local.getUTCMinutes();
+  let isOpen = open === close ? true : open < close ? cur >= open && cur < close : cur >= open || cur < close;
+  if (settings.orders_paused) isOpen = false;
+  const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return { is_open: isOpen, paused: !!settings.orders_paused, open: hhmm(open), close: hhmm(close) };
+}
+
 /** Savatdagi mahsulotlarni bazadan narxlaydi (mijoz yuborgan narxga ishonilmaydi). */
 async function priceItems(items) {
   const ids = [...new Set(items.map((i) => i.product_id))];
@@ -202,6 +215,6 @@ async function notifyStatus(o) {
 }
 
 module.exports = {
-  STATUS_UZ, PAY_UZ, fmt, qtyText, lineTotal, escapeHtml, getSettings, deliveryQuote, priceItems,
+  STATUS_UZ, PAY_UZ, storeHours, fmt, qtyText, lineTotal, escapeHtml, getSettings, deliveryQuote, priceItems,
   paymeCheckoutUrl, receiptUrl, loadOrderFull, notifyOrder, notifyStatus, adminKeyboard, orderText, userLang,
 };

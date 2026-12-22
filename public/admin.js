@@ -555,6 +555,9 @@
         store_delivery_min: inp(s.store_delivery_min, { inputmode: 'numeric' }), store_delivery_fee: inp(s.store_delivery_fee, { inputmode: 'numeric' }),
       };
       const yxOn = el('input', { type: 'checkbox' }); yxOn.checked = s.yandex_enabled;
+      const openT = el('input', { type: 'time', value: String(s.open_time || '08:00').slice(0, 5) });
+      const closeT = el('input', { type: 'time', value: String(s.close_time || '23:00').slice(0, 5) });
+      const paused = el('input', { type: 'checkbox' }); paused.checked = !!s.orders_paused;
       const yxCls = el('select', {}, el('option', { value: 'econom' }, 'Start / Ekonom'), el('option', { value: 'business' }, 'Komfort'), el('option', { value: 'comfortplus' }, 'Komfort+'), el('option', { value: 'minivan' }, 'Miniven'));
       yxCls.value = s.taxi_class || 'econom';
       const here = el('button', { class: 'btn outline', style: 'margin-bottom:14px' }, ico('pinL'), "Do'kondaman — joylashuvni olish");
@@ -581,11 +584,16 @@
           store_address: f.store_address.value.trim() || null,
           store_delivery_min: num(f.store_delivery_min.value) ?? 0, store_delivery_fee: num(f.store_delivery_fee.value) ?? 0,
           yandex_enabled: yxOn.checked, taxi_class: yxCls.value,
+          open_time: openT.value || '08:00', close_time: closeT.value || '23:00', orders_paused: paused.checked,
         };
         try { await api('/settings', { method: 'PUT', body }); toast('Saqlandi'); } catch (e) { toast(errText(e.message), true); }
       });
       show(
         el('h3', { class: 'sh' }, ico('store'), "Do'kon"), fld("Do'kon nomi", f.store_name), fld('Yordam telefoni', f.support_phone),
+        el('h3', { class: 'sh' }, ico('store'), 'Ish vaqti'),
+        el('div', { class: 'two' }, fld('Ochiladi', openT), fld('Yopiladi', closeT)),
+        el('label', { class: 'switch' }, "Buyurtmani vaqtincha to'xtatish", paused),
+        el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Ish vaqtidan tashqarida mijozlar mahsulotlarni ko'radi, lekin buyurtma bera olmaydi."),
         el('h3', { class: 'sh' }, ico('pinL'), "Do'kon joylashuvi"),
         fld("Do'kon manzili", f.store_address),
         el('div', { class: 'two' }, fld('Kenglik (lat)', f.store_lat), fld('Uzunlik (lng)', f.store_lng)),

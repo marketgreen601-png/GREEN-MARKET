@@ -338,3 +338,7 @@ alter table public.orders
   add column if not exists yandex_status text,
   add column if not exists yandex_price numeric(14,2);
 alter table public.settings add column if not exists taxi_class text not null default 'econom' check (taxi_class in ('econom','business','comfortplus','minivan'));
+alter table public.settings
+  add column if not exists open_time time not null default '08:00',
+  add column if not exists close_time time not null default '23:00',
+  add column if not exists orders_paused boolean not null default false;

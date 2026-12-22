@@ -73,7 +73,12 @@
     loadZxing().catch(() => {});
     return new Promise((resolve) => {
       const video = el('video', { playsinline: true, muted: true, autoplay: true });
-      video.muted = true; video.setAttribute('playsinline', '');
+      video.muted = true; video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
+      video.className = 'scan-video';
+      const reveal = () => { if (video.videoWidth) video.classList.add('ready'); };
+      video.addEventListener('playing', reveal);
+      video.addEventListener('loadeddata', reveal);
+      video.addEventListener('resize', reveal);
       const hint = el('div', { class: 'scan-hint' }, T('hint', 'Shtrix-kodni ramka ichiga tuting'));
       let stream = null; let reader = null; let stopped = false; let raf = 0;
       const finish = (val) => {
@@ -106,7 +111,6 @@
         el('button', { class: 'scan-x', onclick: () => finish(null), 'aria-label': T('close', 'Yopish') }, ico('x')),
         photoInput,
         el('div', { class: 'scan-bottom' }, hint,
-          el('button', { class: 'btn', style: 'margin-bottom:8px', onclick: () => photoInput.click() }, ico('cameraS'), T('photo_btn', "Suratga olib o'qish")),
           el('button', { class: 'btn outline', style: 'background:#fff', onclick: manual }, T('manual_btn', "Qo'lda kiritish"))));
       document.body.append(wrap);
 
@@ -114,11 +118,11 @@
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         } catch (e) {
-          hint.textContent = T('no_live', "Jonli kamera ochilmadi. «Suratga olib o'qish» tugmasini bosing.");
+          hint.textContent = T('no_live', "Kamera ochilmadi. Telegram'ga kamera ruxsatini bering yoki kodni qo'lda kiriting.");
           return;
         }
         if (stopped) { stream.getTracks().forEach((tr) => tr.stop()); return; }
-        setTimeout(() => { if (!stopped) hint.textContent = T('slow', "O'qilmayaptimi? «Suratga olib o'qish» ni bosing yoki kodni yaqinroq tuting."); }, 8000);
+        setTimeout(() => { if (!stopped) hint.textContent = T('slow', "O'qilmayaptimi? Kodni 10–15 sm masofada, yorug' joyda ramka ichiga tuting."); }, 8000);
         const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
         let native = null;
         try { if ('BarcodeDetector' in window) native = new window.BarcodeDetector({ formats }); } catch (_) { native = null; }

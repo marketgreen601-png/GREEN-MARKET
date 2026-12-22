@@ -121,7 +121,8 @@ function router() {
       getSettings(),
       db().from('categories').select('id,name,subtitle,icon').eq('active', true).order('sort').order('name'),
       db().from('banners').select('id,image_url,title,link_category').eq('active', true).order('sort'),
-      db().from('stories').select('id,title,slides,product_id,products(id,name,price,stock,image_url,active,unit,step)').eq('active', true).order('sort').order('created_at', { ascending: false }),
+      // istoriyalar o'chirilgan — bazaga so'rov yuborilmaydi
+      Promise.resolve({ data: [], error: null }),
     ]);
     const pv = (p) => ({ id: p.id, name: p.name, price: p.price, stock: Number(p.stock), unit: p.unit, step: Number(p.step) });
     let storyList = (must(stories) || [])
@@ -133,8 +134,7 @@ function router() {
         product: st.products ? pv(st.products) : null,
       }))
       .filter((st) => st.slides.length);
-    // Admin istoriya qo'shmagan bo'lsa — yangi mahsulotlardan avtomatik istoriyalar
-    if (!storyList.length) {
+    if (false) {
       const auto = must(await db().from('products').select('id,name,price,stock,image_url,unit,step')
         .eq('active', true).gt('stock', 0).not('image_url', 'is', null)
         .order('created_at', { ascending: false }).limit(10));

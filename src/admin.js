@@ -69,6 +69,14 @@ async function sendPanel(id, text) {
   await setAdminMenu(id, true);
 }
 
+// barcha adminlarga xavfsizlik xabari
+async function alertAdmins(text, except) {
+  for (const aid of config.adminIds) {
+    if (aid === except) continue;
+    await tg(config.adminBotToken, 'sendMessage', { chat_id: aid, text });
+  }
+}
+
 async function handleAdminUpdate(update) {
   const msg = update.message;
   const cb = update.callback_query;
@@ -102,6 +110,7 @@ async function handleAdminUpdate(update) {
       const until = new Date(Date.now() + config.adminSessionHours * 3600_000);
       await saveSession(id, { authed_until: until.toISOString(), failed_attempts: 0, locked_until: null, awaiting_password: false });
       await audit(id, 'admin.login', {});
+      alertAdmins(`🔐 Admin panelga kirildi: ${from.first_name || ''} (ID ${id}), ${new Date().toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent' })}`, id);
       await sendPanel(id, `✅ Xush kelibsiz! Sessiya ${config.adminSessionHours} soat amal qiladi.`);
     } else {
       const fails = (s.failed_attempts || 0) + 1;
@@ -113,6 +122,7 @@ async function handleAdminUpdate(update) {
       }
       await saveSession(id, patch);
       await audit(id, 'admin.login_failed', { fails });
+      if (fails >= MAX_FAILS) alertAdmins(`⚠️ Admin botda ${MAX_FAILS} marta noto'g'ri parol kiritildi (ID ${id}). Kirish ${LOCK_MIN} daqiqaga bloklandi. Agar bu siz bo'lmasangiz — parolni darhol almashtiring.`);
       await send(id, fails >= MAX_FAILS ? `⛔ ${LOCK_MIN} daqiqaga bloklandi.` : `❌ Parol noto'g'ri. Qolgan urinishlar: ${MAX_FAILS - fails}`);
     }
     return;
@@ -212,7 +222,8 @@ async function adminAuth(req, _res, next) {
   try {
     const h = req.get('authorization') || '';
     const initData = h.startsWith('tma ') ? h.slice(4) : '';
-    const v = verifyInitData(initData, config.adminBotToken, 12 * 3600);
+    // admin panel ma'lumoti 6 soatdan eski bo'lsa qabul qilinmaydi
+    const v = verifyInitData(initData, config.adminBotToken, 6 * 3600);
     if (!v || !isAdmin(v.user.id)) throw httpError(401, 'UNAUTHORIZED');
     const s = await getSessionCached(v.user.id);
     if (!sessionValid(s)) { cache.clear(`adm:s:${v.user.id}`); throw httpError(401, 'SESSION_EXPIRED'); }
@@ -256,7 +267,8 @@ function router() {
   // ---- Rasm yuklash ----
   // rasmlar siqilmasdan, asl sifatda saqlanadi (4K gacha, 15 MB)
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
-  r.post('/upload', upload.single('file'), wrap(async (req, res) => {
+  const uploadLimiter = require('express-rate-limit')({ windowMs: 10 * 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  r.post('/upload', uploadLimiter, upload.single('file'), wrap(async (req, res) => {
     if (!req.file) throw httpError(400, 'NO_FILE');
     const kind = sniffImage(req.file.buffer);
     if (!kind) throw httpError(400, 'ONLY_JPG_PNG_WEBP');

@@ -41,6 +41,11 @@ app.use(helmet({
   hsts: { maxAge: 31536000, includeSubDomains: true },
 }));
 
+// brauzer imkoniyatlari: faqat kamera (skaner) va joylashuv o'z saytimizga
+app.use((_req, res, next) => {
+  res.set('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), interest-cohort=()');
+  next();
+});
 app.use(compression({ threshold: 1024 }));
 
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
@@ -105,10 +110,13 @@ async function sweep() {
 
 const miss = missing();
 if (miss.length) console.warn('[config] Quyidagi muhit o\'zgaruvchilari kiritilmagan:', miss.join(', '));
+if (config.adminPassword && config.adminPassword.length < 12) console.warn('[security] ADMIN_PASSWORD juda qisqa — kamida 12 belgi (harf, raqam, belgi) tavsiya etiladi');
 
 app.listen(config.port, () => {
   console.log(`[server] ${config.storeName} listening on :${config.port}`);
   setupBots().catch((e) => console.warn('[bots]', e.message));
+  // MXIK katalogini oldindan xotiraga yuklash — birinchi skaner tez bo'lsin
+  setTimeout(() => { try { require('./mxik').search('olma', 1); } catch (e) { console.warn('[mxik]', e.message); } }, 2000);
   if (config.supabaseUrl && config.supabaseSecretKey) {
     setInterval(sweep, 5 * 60_000).unref();
   }

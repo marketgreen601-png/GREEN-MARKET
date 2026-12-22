@@ -283,13 +283,21 @@
   async function scanAdd() {
     const code = await scanBarcode();
     if (!code) return;
+    // forma darhol ochiladi, katalog ma'lumoti kelgach to'ldiriladi
+    const base = { active: true, vat_percent: 12, stock: null, price: null, category_id: null, barcode: code, unit: 'pcs', step: 1, ikpu_code: null, name: '', _scan: { code, pending: true, mxik: null, similar: [] } };
+    const lookup = api('/barcode/' + encodeURIComponent(code));
+    sub('product', base);
     try {
-      const r = await api('/barcode/' + encodeURIComponent(code));
-      if (r.product) { toast("Bu mahsulot do'koningizda bor — ochildi"); return sub('product', r.product); }
+      const r = await lookup;
+      if (!document.querySelector('.scaninfo .spinner')) return; // foydalanuvchi formadan chiqib ketgan
+      if (r.product) { toast("Bu mahsulot do'koningizda bor — ochildi"); return PAGES.product(r.product); }
       const m = r.mxik;
-      sub('product', {
-        active: true, vat_percent: 12, stock: null, price: null, category_id: null, barcode: r.barcode || code,
-        unit: 'pcs', step: 1, ikpu_code: m ? m.code : null, name: m ? prettyName(m.name) : '', _scan: { code: r.barcode || code, mxik: m, similar: r.similar || [] },
+      // foydalanuvchi bu orada nom yozib qo'ygan bo'lsa — uni saqlab qolamiz
+      const typed = document.querySelector('.fld input[maxlength="200"]');
+      PAGES.product({
+        ...base, barcode: r.barcode || code, ikpu_code: m ? m.code : null,
+        name: (typed && typed.value.trim()) || (m ? prettyName(m.name) : ''),
+        _scan: { code: r.barcode || code, mxik: m, similar: r.similar || [] },
       });
     } catch (e) { toast(errText(e.message), true); }
   }
@@ -366,7 +374,7 @@
         el('div', { class: 'tiles' },
           el('button', { class: 'tile', onclick: () => sub('product', null) }, el('div', { class: 'ti' }, ico('plus')), el('b', {}, "Mahsulot qo'shish"), el('small', {}, 'Rasm, nom, narx')),
           el('button', { class: 'tile', onclick: () => open('orders') }, el('div', { class: 'ti' }, ico('orders')), el('b', {}, 'Buyurtmalar', fresh ? el('span', { class: 'cnt' }, fresh) : null), el('small', {}, `${act.orders.length} ta faol`)),
-          el('button', { class: 'tile', onclick: () => sub('story', null) }, el('div', { class: 'ti' }, ico('story')), el('b', {}, "Istoriya qo'shish"), el('small', {}, 'Doirachali rasmlar')),
+          el('button', { class: 'tile', onclick: () => sub('banners') }, el('div', { class: 'ti' }, ico('image')), el('b', {}, 'Bannerlar'), el('small', {}, 'Bosh sahifa reklamasi')),
           el('button', { class: 'tile', onclick: () => sub('low') }, el('div', { class: 'ti warn' }, ico('alert')), el('b', {}, 'Kam qolganlar', s.low_stock.length ? el('span', { class: 'cnt' }, s.low_stock.length) : null), el('small', {}, '5 tadan kam'))));
     },
 
@@ -429,7 +437,7 @@
 
     async product(p) {
       setTitle(p && p.id ? 'Tahrirlash' : 'Yangi mahsulot');
-      if (!cats.length) await loadCats();
+      if (!cats.length) { try { await loadCats(); } catch (_) { /* turkumsiz ham ochiladi */ } }
       p = p ? { ...p } : { active: true, vat_percent: 12, stock: null, price: null, category_id: null };
       const photo = el('button', { class: 'photo', type: 'button' });
       const paintPhoto = () => photo.replaceChildren(p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('div', { style: 'text-align:center;display:grid;justify-items:center;gap:6px' }, ico('camera'), 'Rasm qo\'shish'));
@@ -501,7 +509,8 @@
         } catch (e) { toast(errText(e.message), true); save.disabled = false; }
       });
       const fld = (label, input) => el('label', { class: 'fld' }, el('span', {}, label), input);
-      const scanInfo = p._scan ? el('div', { class: 'scaninfo' + (p._scan.mxik ? '' : ' warn') },
+      const scanInfo = p._scan && p._scan.pending ? el('div', { class: 'scaninfo' }, el('div', { class: 'spinner', style: 'width:18px;height:18px;margin:2px 0;border-width:2px' }),
+        el('div', {}, el('b', {}, `Shtrix-kod ${p._scan.code}`), 'Katalogdan qidirilmoqda…')) : p._scan ? el('div', { class: 'scaninfo' + (p._scan.mxik ? '' : ' warn') },
         ico(p._scan.mxik ? 'check' : 'alert'),
         el('div', {}, el('b', {}, p._scan.mxik ? 'Katalogdan topildi' : 'Katalogda topilmadi'),
           el('div', {}, p._scan.mxik ? `Shtrix-kod ${p._scan.code} · MXIK ${p._scan.mxik.code}. Narxi, soni va rasmini kiriting.` : `Shtrix-kod ${p._scan.code}. Aniq kod katalogda yo'q.`),
@@ -536,7 +545,6 @@
       setTitle('Yana');
       const item = (ic, tx, fn) => el('button', { class: 'li2', onclick: fn }, el('span', { class: 'ic' }, ico(ic)), el('span', { class: 'grow' }, tx), ico('chev', 'mut'));
       view.replaceChildren(el('div', { class: 'list' },
-        item('story', 'Istoriyalar', () => sub('stories')),
         item('folder', 'Turkumlar', () => sub('categories')),
         item('image', 'Bannerlar', () => sub('banners')),
         item('settings', 'Sozlamalar', () => sub('settings'))));
@@ -721,6 +729,8 @@
     if (!initData) return gate();
     try { await api('/me'); } catch { return; }
     open('home');
+    loadCats().catch(() => {});
+    setTimeout(() => loadZxing().catch(() => {}), 1500);
   }
   boot();
 })();

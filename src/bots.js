@@ -69,9 +69,19 @@ function normPhone(p) {
   return d.length >= 9 && d.length <= 15 ? '+' + d : null;
 }
 
+// har bir foydalanuvchiga daqiqasiga ko'pi bilan 20 ta xabar (spam/DoS himoyasi)
+const hits = new Map();
+setInterval(() => hits.clear(), 60_000).unref();
+function tooMany(id) {
+  const n = (hits.get(id) || 0) + 1;
+  hits.set(id, n);
+  return n > 20;
+}
+
 async function handleCustomerUpdate(update) {
   const msg = update.message;
   if (!msg || msg.chat?.type !== 'private' || !msg.from || msg.from.is_bot) return;
+  if (tooMany(msg.from.id)) return;
   const from = msg.from;
   const text = (msg.text || '').trim();
 

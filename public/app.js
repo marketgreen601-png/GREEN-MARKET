@@ -197,52 +197,80 @@
         el('div', { class: 'bottom' }, el('div', { class: 'price' }, el('small', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', {}, fmt(p.price))), action)));
   }
 
-  // Kilogramli mahsulot: mijoz qancha so'mlik olishini yozadi — og'irlik o'zi hisoblanadi
+  // Kilogramli mahsulot: mijoz yo so'mda, yo kilogrammda yozadi — ikkinchisi o'zi hisoblanadi
   function openWeightSheet(p, onDone) {
     const price = Number(p.price);
     const max = Number(p.stock);
     let qty = S.cart[p.id] || 0;
+    let mode = 'sum'; // 'sum' | 'kg'
     const bg = el('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } });
-    const sumInput = el('input', { class: 'wsum', inputmode: 'numeric', placeholder: '0', value: qty ? String(lineSum(p, qty)) : '' });
-    const info = el('div', { class: 'winfo' });
-    const btn = el('button', { class: 'btn' });
-    const fmtIn = () => { const d = sumInput.value.replace(/[^\d]/g, ''); sumInput.value = d ? Number(d).toLocaleString('ru-RU').replace(/,/g, ' ') : ''; };
+    const input = el('input', { class: 'wsum', inputmode: 'decimal', placeholder: '0' });
+    const unitLbl = el('span', {});
+    const chips = el('div', { class: 'wchips' });
+    const seg = el('div', { class: 'wseg' });
+    const resW = el('b', {}); const resS = el('b', {});
+    const result = el('div', { class: 'wres' },
+      el('div', {}, el('small', {}, t('w_you_get')), resW),
+      el('div', {}, el('small', {}, t('w_you_pay')), resS));
+    const btn = el('button', { class: 'btn', style: 'height:56px;font-size:17px' });
+    const floorG = (x) => Math.floor(x * 1000) / 1000;
+    const money = (n) => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
+
     const paint = () => {
       if (qty > max) qty = r3(max);
       const ok = qty >= 0.05;
-      info.replaceChildren(
-        el('div', { class: 'wbig' }, ok ? kgText(qty) : '—'),
-        el('div', { class: 'note', style: 'margin:2px 0 0' }, ok ? `${fmt(lineSum(p, qty))} · ${t('per_kg', { p: fmt(price) })}` : t('w_min')));
+      resW.textContent = ok ? kgText(qty) : '—';
+      resS.textContent = ok ? fmt(lineSum(p, qty)) : '—';
       btn.disabled = !ok;
-      btn.textContent = S.cart[p.id] ? t('save') : t('add_to_cart');
+      btn.textContent = ok ? `${S.cart[p.id] ? t('save') : t('add_to_cart')} · ${fmt(lineSum(p, qty))}` : t('w_min');
     };
-    sumInput.addEventListener('input', () => {
-      fmtIn();
-      const sum = Number(sumInput.value.replace(/[^\d]/g, '')) || 0;
-      // grammgacha pastga yaxlitlanadi — summa mijoz yozganidan oshmaydi
-      qty = Math.floor((sum / price) * 1000) / 1000;
-      if (qty > max) { qty = r3(max); toast(t('no_more'), true); }
+    const fillInput = () => {
+      if (!qty) { input.value = ''; return; }
+      input.value = mode === 'sum' ? money(lineSum(p, qty)) : String(r3(qty)).replace('.', ',');
+    };
+    const setMode = (m) => {
+      mode = m;
+      seg.replaceChildren(
+        el('button', { class: mode === 'sum' ? 'on' : '', onclick: () => setMode('sum') }, t('w_by_sum')),
+        el('button', { class: mode === 'kg' ? 'on' : '', onclick: () => setMode('kg') }, t('w_by_kg')));
+      unitLbl.textContent = mode === 'sum' ? t('sum') : 'kg';
+      input.inputMode = mode === 'sum' ? 'numeric' : 'decimal';
+      const opts = mode === 'sum'
+        ? [10000, 20000, 30000, 50000, 100000].filter((x) => x / price >= 0.05 && x / price <= max)
+        : [0.5, 1, 1.5, 2, 3, 5].filter((k) => k <= max);
+      chips.replaceChildren(...opts.map((v) => el('button', {
+        onclick: () => { qty = mode === 'sum' ? floorG(v / price) : r3(v); fillInput(); paint(); },
+      }, mode === 'sum' ? money(v) : kgText(v))));
+      fillInput();
+      setTimeout(() => input.focus(), 50);
+    };
+    input.addEventListener('input', () => {
+      if (mode === 'sum') {
+        const d = input.value.replace(/[^\d]/g, '');
+        input.value = d ? money(d) : '';
+        qty = floorG((Number(d) || 0) / price); // summadan oshmasligi uchun grammgacha pastga
+      } else {
+        const v = input.value.replace(',', '.').replace(/[^\d.]/g, '');
+        qty = r3(Number(v) || 0);
+      }
+      if (qty > max) { qty = r3(max); toast(t('no_more'), true); fillInput(); }
       paint();
     });
-    const setKg = (k) => { qty = r3(Math.min(k, max)); sumInput.value = String(lineSum(p, qty)); fmtIn(); paint(); };
-    const setSum = (sm) => { sumInput.value = String(sm); fmtIn(); qty = Math.min(Math.floor((sm / price) * 1000) / 1000, r3(max)); paint(); };
     btn.addEventListener('click', () => { setQty(p, qty); toast(t('added')); bg.remove(); onDone && onDone(); });
-    const sums = [5000, 10000, 20000, 50000, 100000].filter((x) => x / price >= 0.05 && x / price <= max);
-    const kgs = [0.25, 0.5, 1, 1.5, 2, 3].filter((k) => k <= max);
+
     bg.append(el('div', { class: 'sheet', style: 'padding:18px 16px calc(18px + var(--safe-b))' },
       el('div', { style: 'display:flex;gap:12px;align-items:center;margin-bottom:14px' },
         p.image_url ? el('img', { src: p.image_url, alt: '', style: 'width:56px;height:56px;border-radius:12px;object-fit:cover' }) : null,
-        el('div', {}, el('b', { style: 'font-size:17px' }, p.name), el('div', { class: 'note', style: 'margin:2px 0 0' }, t('per_kg', { p: fmt(price) })))),
-      el('label', { class: 'f' }, el('span', {}, t('w_how_much')), el('div', { class: 'wsum-wrap' }, sumInput, el('span', {}, t('sum')))),
-      sums.length ? el('div', { class: 'wchips' }, ...sums.map((x) => el('button', { onclick: () => setSum(x) }, Number(x).toLocaleString('ru-RU').replace(/,/g, ' ')))) : null,
-      el('div', { class: 'note', style: 'margin:10px 0 6px' }, t('w_or_weight')),
-      el('div', { class: 'wchips' }, ...kgs.map((k) => el('button', { onclick: () => setKg(k) }, kgText(k)))),
-      info,
+        el('div', {}, el('b', { style: 'font-size:17px' }, p.name), el('div', { class: 'note', style: 'margin:2px 0 0' }, `1 kg — ${fmt(price)}`))),
+      seg,
+      el('div', { class: 'wsum-wrap' }, input, unitLbl),
+      chips,
+      result,
       btn,
       S.cart[p.id] ? el('button', { class: 'btn ghost', style: 'color:var(--danger)', onclick: () => { setQty(p, 0); toast(t('removed')); bg.remove(); onDone && onDone(); } }, t('remove')) : null));
     document.body.append(bg);
+    setMode('sum');
     paint();
-    setTimeout(() => sumInput.focus(), 250);
   }
 
   function openProduct(p) {
@@ -373,9 +401,6 @@
     const cat = S.boot.categories.find((c) => c.id === S.category);
     const grid = el('div', { class: 'grid' });
     const parts = [];
-    if (!S.query && !S.category && S.boot.stories.length) {
-      parts.push(el('div', { class: 'stories', id: 'storiesRow', style: 'margin-top:12px' }));
-    }
     if (!S.query && S.boot.banners.length) {
       parts.push(el('div', { class: 'banners' }, ...S.boot.banners.map((b) => el('div', {
         class: 'banner',

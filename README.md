@@ -56,6 +56,10 @@ Maxfiy qiymatlar faqat Render'da turadi — kodga, GitHub'ga yoki chatga yozilma
 - Telegram webhook'lari `secret_token` bilan, Payme `Basic` avtorizatsiya bilan (timing-safe) tekshiriladi.
 - Helmet (CSP, HSTS), rate-limit, so'rov hajmi cheklovlari, zod validatsiya, rasm fayllarini magic-bytes bo'yicha tekshirish.
 - To'lanmagan Payme buyurtmalari 30 daqiqadan keyin avtomatik bekor bo'ladi va zaxira qaytariladi.
+- Admin: faqat ruxsat etilgan ID + parol, 5 xato → 30 daqiqa blok, kirish va bloklanish haqida barcha adminlarga xabar, admin panel ma'lumoti 6 soatdan eski bo'lsa rad etiladi.
+- Mijoz boti: bitta foydalanuvchidan daqiqasiga 20 tadan ortiq xabar e'tiborsiz qoldiriladi.
+- Permissions-Policy: faqat kamera va joylashuv (o'z saytimiz uchun).
+- Bog'liqliklar `npm audit` bilan tekshirilgan (0 zaiflik).
 
 ## Lokal ishga tushirish
 

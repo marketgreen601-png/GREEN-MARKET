@@ -226,3 +226,11 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 .winfo .wbig{font-size:30px;font-weight:800;color:var(--brand)}
 .wpill{height:42px;padding:0 12px;border-radius:12px;background:var(--tint);color:var(--brand);font-weight:800;font-size:14px;white-space:nowrap}
 .wlink{min-width:64px;padding:0 6px;height:32px;font-weight:700;color:var(--brand);white-space:nowrap}
+.wseg{display:grid;grid-template-columns:1fr 1fr;background:#eef1ef;border-radius:14px;padding:4px;margin-bottom:12px}
+.wseg button{height:42px;border-radius:11px;font-weight:700;color:#555}
+.wseg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.wsum-wrap{margin-bottom:10px}
+.wres{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.wres > div{background:var(--tint);border-radius:14px;padding:12px;text-align:center}
+.wres small{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
+.wres b{font-size:22px;color:var(--brand)}

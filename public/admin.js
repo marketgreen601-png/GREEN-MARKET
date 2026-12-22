@@ -158,6 +158,7 @@
   }
 
   function scanBarcode() {
+    loadZxing().catch(() => {});
     return new Promise((resolve) => {
       const video = el('video', { playsinline: true, muted: true, autoplay: true });
       video.muted = true; video.setAttribute('playsinline', '');
@@ -199,7 +200,7 @@
 
       (async () => {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         } catch (e) {
           hint.textContent = "Jonli kamera ochilmadi. \"Suratga olib o'qish\" tugmasini bosing — telefon kamerasi ochiladi.";
           return;
@@ -222,11 +223,48 @@
         }
         try {
           const ZX = await loadZxing();
-          const hints = new Map();
-          hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [ZX.BarcodeFormat.EAN_13, ZX.BarcodeFormat.EAN_8, ZX.BarcodeFormat.UPC_A, ZX.BarcodeFormat.UPC_E, ZX.BarcodeFormat.CODE_128, ZX.BarcodeFormat.CODE_39]);
-          hints.set(ZX.DecodeHintType.TRY_HARDER, true);
-          reader = new ZX.BrowserMultiFormatReader(hints, 250);
-          reader.decodeFromStream(stream, video, (result) => { if (result) finish(result.getText()); });
+          const formats = [ZX.BarcodeFormat.EAN_13, ZX.BarcodeFormat.EAN_8, ZX.BarcodeFormat.UPC_A, ZX.BarcodeFormat.UPC_E, ZX.BarcodeFormat.CODE_128];
+          const mkReader = (hard) => {
+            const h = new Map();
+            h.set(ZX.DecodeHintType.POSSIBLE_FORMATS, formats);
+            if (hard) h.set(ZX.DecodeHintType.TRY_HARDER, true);
+            const rd = new ZX.MultiFormatReader(); rd.setHints(h); return rd;
+          };
+          const fast = mkReader(false); const hard = mkReader(true);
+          video.srcObject = stream;
+          try { await video.play(); } catch (_) {}
+          // avtofokus (qo'llab-quvvatlansa)
+          try {
+            const track = stream.getVideoTracks()[0];
+            const caps = track.getCapabilities ? track.getCapabilities() : {};
+            if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          } catch (_) {}
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          let n = 0; let last = 0;
+          const tick = (ts) => {
+            if (stopped) return;
+            raf = requestAnimationFrame(tick);
+            if (ts - last < 110 || !video.videoWidth) return;
+            last = ts;
+            const vw = video.videoWidth; const vh = video.videoHeight;
+            // faqat ekrandagi ramkaga mos markaziy tasma (kadrning ~40% balandligi)
+            const bandH = Math.round(vh * (n % 2 ? 0.28 : 0.42));
+            const sy = Math.round((vh - bandH) / 2);
+            const sx = Math.round(vw * 0.04); const sw = vw - sx * 2;
+            const scale = Math.min(1, 960 / sw);
+            canvas.width = Math.round(sw * scale); canvas.height = Math.round(bandH * scale);
+            ctx.drawImage(video, sx, sy, sw, bandH, 0, 0, canvas.width, canvas.height);
+            n++;
+            try {
+              const lum = new ZX.HTMLCanvasElementLuminanceSource(canvas);
+              const bin = n % 3 === 0 ? new ZX.GlobalHistogramBinarizer(lum) : new ZX.HybridBinarizer(lum);
+              const r = (n % 4 === 0 ? hard : fast).decode(new ZX.BinaryBitmap(bin));
+              const txt = r && r.getText();
+              if (txt && /^\d{8,14}$/.test(txt) || (txt && txt.length >= 4 && r.getBarcodeFormat() === ZX.BarcodeFormat.CODE_128)) finish(txt);
+            } catch (_) { /* bu kadrda topilmadi */ }
+          };
+          raf = requestAnimationFrame(tick);
         } catch (e) {
           hint.textContent = "Skanerni yuklab bo'lmadi. Kodni qo'lda kiriting.";
         }

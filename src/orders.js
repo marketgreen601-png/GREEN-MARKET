@@ -119,6 +119,7 @@ function orderText(o, forAdmin = false, lang = 'uz') {
     `${T.total}: <b>${fmt(o.total)} ${T.sum}</b>`,
     '',
     `${T.addr}: ${escapeHtml(o.address?.address || '')}`,
+    `🚚 ${o.delivery_method === 'yandex' ? 'Yandex Go' : (lang === 'ru' && !forAdmin ? 'Доставка магазина' : "Do'kon yetkazadi")}${Number(o.delivery_fee) > 0 ? ' — ' + fmt(o.delivery_fee) + ' ' + T.sum : ''}`,
   ];
   if (forAdmin) {
     lines.push(`Mijoz: ${escapeHtml(o.address?.name || '')} ${escapeHtml(o.address?.phone || '')}`);
@@ -150,6 +151,9 @@ function adminKeyboard(o) {
     if (o.payment_method === 'cash' && o.payment_status === 'unpaid') {
       rows.push([{ text: "💵 Naqd to'landi", callback_data: `paid:${o.id}` }]);
     }
+  }
+  if (o.delivery_method === 'yandex' && o.status !== 'cancelled' && o.status !== 'done' && o.status !== 'awaiting_payment') {
+    rows.push([{ text: '🚕 Yandex kuryer chaqirish', web_app: { url: `${config.publicUrl}/admin.html` } }]);
   }
   rows.push([{ text: '🧾 Chek', url: receiptUrl(o) }]);
   return { inline_keyboard: rows };

@@ -41,6 +41,8 @@
     heart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>',
     heartO: svg('<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>', 18),
     trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 18),
+    store: svg('<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6"/>'),
+    taxi: svg('<path d="M5 16V12l2-5h10l2 5v4zM3 16h18M7 19v-3M17 19v-3M9 7l1-3h4l1 3"/><circle cx="8" cy="13" r=".8"/><circle cx="16" cy="13" r=".8"/>'),
     card: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>'),
     truck: svg('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/>'),
     pin: svg('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
@@ -68,6 +70,7 @@
     const [k, extra] = String(code || '').split(':');
     if (k === 'OUT_OF_STOCK' && extra) return `${t('e_OUT_OF_STOCK')}: ${extra}`;
     if (k === 'MIN_ORDER' && extra) return `${t('e_MIN_ORDER')} (${fmt(extra)})`;
+    if (k === 'STORE_MIN' && extra) return `${t('e_STORE_MIN')} (${fmt(extra)})`;
     const v = window.I18N[LANG]['e_' + k];
     return v || t('e_default');
   };
@@ -555,12 +558,17 @@
     let payment = st.payme_enabled ? 'payme' : 'cash';
     let address = addresses.find((a) => a.is_default) || addresses[0];
     let quote = null;
+    let delivery = store.get('delivery', 'store');
     const comment = el('textarea', { rows: 2, maxlength: 500, placeholder: t('comment_ph') });
     const body = () => ({ items: items.map((p) => ({ product_id: p.id, qty: S.cart[p.id] })), address_id: address.id });
 
     async function refreshQuote() {
       quote = null; draw();
       try { quote = await api('/quote', { method: 'POST', body: body() }); } catch (e) { quote = { error: e.message }; }
+      if (quote && quote.options) {
+        const o = quote.options;
+        if (!o[delivery] || !o[delivery].available) delivery = o.store.available ? 'store' : (o.yandex.available ? 'yandex' : delivery);
+      }
       draw();
     }
     function opt(key, title, sub, ico, badge) {
@@ -573,7 +581,7 @@
     submit.addEventListener('click', async () => {
       submit.disabled = true;
       try {
-        const r = await api('/orders', { method: 'POST', body: { ...body(), payment, comment: comment.value.trim() || null } });
+        const r = await api('/orders', { method: 'POST', body: { ...body(), payment, delivery, comment: comment.value.trim() || null } });
         S.cart = {}; saveCart();
         if (r.pay_url) {
           if (TG && TG.openLink) TG.openLink(r.pay_url); else location.href = r.pay_url;
@@ -583,13 +591,41 @@
       } catch (e) { toast(errText(e.message), true); submit.disabled = false; }
     });
 
+    function dopt(key) {
+      const o = quote && quote.options ? quote.options[key] : null;
+      const loading = !quote;
+      const title = key === 'store' ? t('dl_store') : t('dl_yandex');
+      let sub, right = null;
+      if (loading) sub = t('dl_calc');
+      else if (!o) sub = '—';
+      else if (key === 'store') {
+        if (o.available) { sub = t('dl_store_ok'); right = o.fee ? fmt(o.fee) : t('free'); }
+        else if (o.need > 0) sub = t('dl_store_need', { min: fmt(o.min), need: fmt(o.need) });
+        else sub = errText(o.error || 'DELIVERY_UNAVAILABLE');
+      } else {
+        if (o.available) { sub = [o.eta ? t('dl_eta', { m: o.eta }) : null, o.km ? `~${o.km} km` : null].filter(Boolean).join(' · ') || t('dl_yandex_sub'); right = fmt(o.fee); }
+        else sub = t('dl_yandex_off');
+      }
+      const dis = !loading && (!o || !o.available);
+      return el('button', { class: 'opt' + (delivery === key && !dis ? ' active' : '') + (dis ? ' dis' : ''), disabled: dis || loading,
+        onclick: () => { delivery = key; store.set('delivery', key); draw(); } },
+        el('div', { class: 'oi', html: key === 'store' ? ICON.store : ICON.taxi }),
+        el('div', { style: 'flex:1;min-width:0' }, el('b', {}, title), el('small', {}, sub)),
+        right ? el('div', { class: 'oprice' }, right) : null);
+    }
+
     function draw() {
       const n = items.length;
-      const ok = quote && !quote.error;
+      const opts = quote && quote.options;
+      const cur = opts ? opts[delivery] : null;
+      const ok = !!(cur && cur.available);
+      const fee = ok ? Number(cur.fee || 0) : 0;
       submit.textContent = payment === 'payme' ? t('pay_payme') : t('place_order');
       submit.disabled = !ok;
       show(
-        el('div', { class: 'page-title' }, t('pay_type')),
+        el('div', { class: 'page-title' }, t('dl_title')),
+        el('div', {}, dopt('store'), dopt('yandex')),
+        el('div', { class: 'page-title', style: 'margin-top:6px' }, t('pay_type')),
         el('div', {},
           st.payme_enabled ? opt('payme', t('payme'), t('payme_sub'), 'card', t('recommended')) : null,
           st.cash_enabled ? opt('cash', t('cash'), t('cash_sub'), 'truck') : null),
@@ -602,11 +638,11 @@
         el('div', { class: 'box' }, el('h3', {}, t('comment')), el('label', { class: 'f' }, comment)),
         el('div', { class: 'box' },
           el('h3', { style: 'font-size:22px' }, t('your_order')),
-          el('div', { class: 'row' }, el('span', {}, t('n_items', { n })), el('span', { class: 'v' }, ok ? fmt(quote.subtotal) : '…')),
-          el('div', { class: 'row' }, el('span', {}, t('delivery'), quote && quote.delivery_km ? el('div', { style: 'font-size:11px' }, `~${quote.delivery_km} km`) : null),
-            el('span', { class: 'v' }, ok ? (quote.delivery_fee ? fmt(quote.delivery_fee) : t('free')) : '…')),
+          el('div', { class: 'row' }, el('span', {}, t('n_items', { n })), el('span', { class: 'v' }, quote && !quote.error ? fmt(quote.subtotal) : '…')),
+          el('div', { class: 'row' }, el('span', {}, delivery === 'yandex' ? t('dl_yandex') : t('dl_store')),
+            el('span', { class: 'v' }, ok ? (fee ? fmt(fee) : t('free')) : '…')),
           quote && quote.error ? el('div', { class: 'note', style: 'color:var(--danger)' }, errText(quote.error)) : null,
-          el('div', { class: 'row total' }, el('span', {}, t('total')), el('span', { class: 'v' }, ok ? fmt(quote.total) : '…')),
+          el('div', { class: 'row total' }, el('span', {}, t('total')), el('span', { class: 'v' }, ok ? fmt(quote.subtotal + fee) : '…')),
           el('div', { style: 'margin-top:14px' }, submit),
           el('div', { class: 'note' }, t('consent'))));
     }
@@ -660,7 +696,7 @@
       actions,
       el('div', { class: 'box' }, el('h3', {}, t('products')),
         ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} — ${qtyLabel(it, Number(it.qty))}`), el('span', { class: 'v' }, fmt(lineSum(it, Number(it.qty)))))),
-        el('div', { class: 'row' }, el('span', {}, t('delivery')), el('span', { class: 'v' }, o.delivery_fee ? fmt(o.delivery_fee) : t('free'))),
+        el('div', { class: 'row' }, el('span', {}, o.delivery_method === 'yandex' ? t('dl_yandex') : t('dl_store')), el('span', { class: 'v' }, o.delivery_fee ? fmt(o.delivery_fee) : t('free'))),
         el('div', { class: 'row total' }, el('span', {}, t('total')), el('span', { class: 'v' }, fmt(o.total))),
         el('div', { class: 'row' }, el('span', {}, t('payment')), el('span', { class: 'v' }, (o.payment_method === 'payme' ? 'Payme' : t('cash_short')) + ' · ' + t('ps_' + o.payment_status)))),
       el('div', { class: 'box' }, el('h3', {}, t('address')),

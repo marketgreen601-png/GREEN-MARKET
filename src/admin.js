@@ -18,6 +18,8 @@ const { loadOrderFull, notifyStatus, adminKeyboard, orderText, STATUS_UZ } = req
 const { httpError } = require('./api');
 const { sniffImage } = require('./util');
 const cache = require('./cache');
+const yandex = require('./yandex-delivery');
+const { getSettings } = require('./orders');
 
 const MAX_FAILS = 5;
 const LOCK_MIN = 30;
@@ -447,7 +449,7 @@ function router() {
   // ---- Buyurtmalar ----
   r.get('/orders', wrap(async (req, res) => {
     const q = z.object({ status: z.enum(['awaiting_payment', 'new', 'in_progress', 'delivering', 'done', 'cancelled', 'active']).optional(), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
-    let query = db().from('orders').select('id,number,status,payment_method,payment_status,total,address,created_at');
+    let query = db().from('orders').select('id,number,status,payment_method,payment_status,total,address,created_at,delivery_method,yandex_status');
     if (q.status === 'active') query = query.in('status', ['new', 'in_progress', 'delivering']);
     else if (q.status) query = query.eq('status', q.status);
     res.json({ orders: must(await query.order('created_at', { ascending: false }).range(q.offset, q.offset + 49)) });
@@ -460,6 +462,42 @@ function router() {
   r.post('/orders/:id/cash-paid', wrap(async (req, res) => {
     await markCashPaid(uuid.parse(req.params.id), req.admin);
     res.json({ ok: true });
+  }));
+
+  // ---- Yandex kuryer ----
+  const yxLimiter = require('express-rate-limit')({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => String(req.admin) });
+  r.post('/orders/:id/yandex', yxLimiter, wrap(async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    const o = await loadOrderFull(id);
+    if (o.delivery_method !== 'yandex') throw httpError(409, 'NOT_YANDEX');
+    if (['cancelled', 'done'].includes(o.status) || o.status === 'awaiting_payment') throw httpError(409, 'BAD_STATUS');
+    const active = o.yandex_claim_id && !/cancel|failed|not_found|returned/.test(o.yandex_status || '');
+    if (active) throw httpError(409, 'ALREADY_CALLED');
+    // eski bekor bo'lgan zayavka bo'lsa — yangi request_id kerak
+    const reqOrder = o.yandex_claim_id ? { ...o, id: `${o.id}-${Date.now().toString(36)}` } : o;
+    const r2 = await yandex.createAndAccept(reqOrder, await getSettings());
+    must(await db().from('orders').update({ yandex_claim_id: r2.claimId, yandex_status: r2.status, yandex_price: r2.price, updated_at: now() }).eq('id', id));
+    await audit(req.admin, 'order.yandex_call', { order: id, claim: r2.claimId, status: r2.status });
+    res.json({ status: r2.status, status_text: yandex.STATUS_UZ[r2.status] || r2.status });
+  }));
+  r.post('/orders/:id/yandex/refresh', yxLimiter, wrap(async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    const o = must(await db().from('orders').select('id,yandex_claim_id').eq('id', id).single());
+    if (!o.yandex_claim_id) throw httpError(409, 'NO_CLAIM');
+    const i = await yandex.info(o.yandex_claim_id);
+    const price = i.pricing?.final_price || i.pricing?.offer?.price || null;
+    must(await db().from('orders').update({ yandex_status: i.status, ...(price ? { yandex_price: price } : {}), updated_at: now() }).eq('id', id));
+    const perf = i.performer_info ? { name: i.performer_info.courier_name, car: [i.performer_info.car_model, i.performer_info.car_number].filter(Boolean).join(' ') } : null;
+    res.json({ status: i.status, status_text: yandex.STATUS_UZ[i.status] || i.status, performer: perf, price });
+  }));
+  r.post('/orders/:id/yandex/cancel', yxLimiter, wrap(async (req, res) => {
+    const id = uuid.parse(req.params.id);
+    const o = must(await db().from('orders').select('id,yandex_claim_id').eq('id', id).single());
+    if (!o.yandex_claim_id) throw httpError(409, 'NO_CLAIM');
+    const c = await yandex.cancel(o.yandex_claim_id);
+    must(await db().from('orders').update({ yandex_status: 'cancelled', updated_at: now() }).eq('id', id));
+    await audit(req.admin, 'order.yandex_cancel', { order: id, state: c.cancel_state });
+    res.json({ status: 'cancelled', status_text: yandex.STATUS_UZ.cancelled, paid: c.cancel_state === 'paid' });
   }));
 
   // ---- Sozlamalar ----
@@ -475,11 +513,17 @@ function router() {
     store_lng: z.number().min(-180).max(180).nullable(),
     cash_enabled: z.boolean(),
     payme_enabled: z.boolean(),
+    store_address: z.string().trim().max(200).nullable().optional(),
+    store_delivery_min: z.number().int().min(0).max(100_000_000).optional(),
+    store_delivery_fee: z.number().int().min(0).max(10_000_000).optional(),
+    yandex_enabled: z.boolean().optional(),
+    yandex_class: z.enum(['courier', 'express']).optional(),
   });
   r.get('/settings', wrap(async (_req, res) => res.json({ settings: must(await db().from('settings').select('*').eq('id', 1).single()) })));
   r.put('/settings', json, wrap(async (req, res) => {
     const s = settingsSchema.parse(req.body);
     const row = must(await db().from('settings').update({ ...s, updated_at: now() }).eq('id', 1).select().single());
+    cache.clear('');
     await audit(req.admin, 'settings.update', {});
     res.json({ settings: row });
   }));

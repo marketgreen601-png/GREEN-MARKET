@@ -8,6 +8,7 @@ const cache = require('./cache');
 const { reverseGeocode } = require('./geocode');
 const { db, must } = require('./db');
 const { config } = require('./config');
+const yandex = require('./yandex-delivery');
 const { verifyInitData } = require('./telegram');
 const {
   getSettings, deliveryQuote, priceItems, paymeCheckoutUrl, loadOrderFull, notifyOrder, receiptUrl,
@@ -154,6 +155,7 @@ function router() {
         support_phone: settings.support_phone,
         min_order: settings.min_order,
         free_delivery_from: settings.free_delivery_from,
+        store_delivery_min: settings.store_delivery_min,
         cash_enabled: settings.cash_enabled,
         payme_enabled: settings.payme_enabled && !!config.paymeMerchantId,
         maps_key: config.yandexMapsKey || null,
@@ -312,15 +314,40 @@ function router() {
     return [...m].map(([product_id, qty]) => ({ product_id, qty }));
   }
 
+  async function itemsWeight(items) {
+    const rows = must(await db().from('products').select('id,unit').in('id', items.map((i) => i.product_id)));
+    const u = new Map(rows.map((r) => [r.id, r.unit]));
+    return yandex.estimateWeight(items.map((i) => ({ qty: i.qty, unit: u.get(i.product_id) })));
+  }
+
+  /** Ikki yo'l: do'kon yetkazadi (min. summadan) yoki Yandex Go (narxi Yandex'dan). */
+  async function deliveryOptions(settings, address, subtotal, items) {
+    const min = Number(settings.store_delivery_min || 0);
+    const storeQ = deliveryQuote({ ...settings, delivery_base_fee: settings.store_delivery_fee, delivery_per_km: 0, free_delivery_from: 0 }, address, subtotal);
+    const store = {
+      available: subtotal >= min && storeQ.ok,
+      fee: Number(settings.store_delivery_fee || 0),
+      min, need: Math.max(0, min - subtotal), km: storeQ.km,
+      error: !storeQ.ok ? storeQ.reason : null,
+    };
+    let yx = { available: false, fee: null, error: 'YANDEX_DISABLED' };
+    if (settings.yandex_enabled && yandex.enabled()) {
+      try {
+        const q = await yandex.quote({ settings, address, weight: await itemsWeight(items) });
+        yx = { available: true, fee: q.fee, eta: q.eta, km: q.km };
+      } catch (e) { yx = { available: false, fee: null, error: e.message }; }
+    }
+    return { store, yandex: yx };
+  }
+
   r.post('/quote', wrap(async (req, res) => {
     const body = z.object({ items: itemsSchema, address_id: uuid }).parse(req.body);
     const items = mergeItems(body.items);
     const [settings, address, subtotal] = await Promise.all([
       getSettings(), resolveAddress(req.user.telegram_id, body.address_id), priceItems(items),
     ]);
-    const q = deliveryQuote(settings, address, subtotal);
-    if (!q.ok) throw httpError(400, 'OUT_OF_ZONE');
-    res.json({ subtotal, delivery_fee: q.fee, delivery_km: q.km, total: subtotal + q.fee });
+    const options = await deliveryOptions(settings, address, subtotal, items);
+    res.json({ subtotal, options });
   }));
 
   r.post('/orders', wrap(async (req, res) => {
@@ -328,6 +355,7 @@ function router() {
       items: itemsSchema,
       address_id: uuid,
       payment: z.enum(['payme', 'cash']),
+      delivery: z.enum(['store', 'yandex']).default('store'),
       comment: z.string().trim().max(500).optional().nullable(),
     }).parse(req.body);
     const items = mergeItems(body.items);
@@ -342,8 +370,13 @@ function router() {
 
     const address = await resolveAddress(req.user.telegram_id, body.address_id);
     const subtotal = await priceItems(items);
-    const q = deliveryQuote(settings, address, subtotal);
-    if (!q.ok) throw httpError(400, 'OUT_OF_ZONE');
+    const opts = await deliveryOptions(settings, address, subtotal, items);
+    const chosen = opts[body.delivery];
+    if (!chosen.available) {
+      if (body.delivery === 'store' && chosen.need > 0) throw httpError(409, 'STORE_MIN:' + chosen.min);
+      throw httpError(409, chosen.error || 'DELIVERY_UNAVAILABLE');
+    }
+    const q = { fee: chosen.fee, km: chosen.km ?? null };
 
     const { data: order, error } = await db().rpc('place_order', {
       p_user: req.user.telegram_id,
@@ -360,6 +393,7 @@ function router() {
       throw error;
     }
 
+    must(await db().from('orders').update({ delivery_method: body.delivery }).eq('id', order.id));
     cache.clear('cat:');
     if (body.payment === 'cash') notifyOrder(order.id);
     res.json({

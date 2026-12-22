@@ -109,3 +109,5 @@ h3.sh .ii{color:var(--brand)}
 .scaninfo.warn .ii{color:#b07800}
 
 .chips2 button.auto{border-style:dashed;border-width:2px}
+.yxbox h3{display:flex;align-items:center;gap:6px}
+.yxst{font-size:18px;font-weight:800;margin-top:2px}

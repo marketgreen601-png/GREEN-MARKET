@@ -324,3 +324,16 @@ alter default privileges in schema public revoke all on tables from anon, authen
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
 alter default privileges in schema public grant usage, select on sequences to service_role;
+
+-- ---------- Yetkazib berish usullari (do'kon / Yandex Go) ----------
+alter table public.settings
+  add column if not exists store_address text,
+  add column if not exists store_delivery_min bigint not null default 100000 check (store_delivery_min >= 0),
+  add column if not exists store_delivery_fee bigint not null default 0 check (store_delivery_fee >= 0),
+  add column if not exists yandex_enabled boolean not null default true,
+  add column if not exists yandex_class text not null default 'express' check (yandex_class in ('courier','express'));
+alter table public.orders
+  add column if not exists delivery_method text not null default 'store' check (delivery_method in ('store','yandex')),
+  add column if not exists yandex_claim_id text,
+  add column if not exists yandex_status text,
+  add column if not exists yandex_price numeric(14,2);

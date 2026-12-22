@@ -247,9 +247,10 @@
       setTitle('Buyurtma');
       const { order: o } = await api('/orders/' + id);
       show(orderCard(o, true),
+        o.delivery_method === 'yandex' ? yandexBox(o) : null,
         el('div', { class: 'box' }, el('h3', {}, 'Mahsulotlar'),
           ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} — ${qtyText(it.qty, it.unit)}`), el('span', { class: 'v' }, fmt(Math.round(it.price * it.qty))))),
-          el('div', { class: 'row' }, el('span', {}, 'Yetkazib berish'), el('span', { class: 'v' }, fmt(o.delivery_fee))),
+          el('div', { class: 'row' }, el('span', {}, o.delivery_method === 'yandex' ? 'Yandex Go (mijoz to\'laydi)' : "Do'kon yetkazadi"), el('span', { class: 'v' }, o.delivery_fee ? fmt(o.delivery_fee) : 'Bepul')),
           el('div', { class: 'row total' }, el('span', {}, 'Jami'), el('span', { class: 'v' }, fmt(o.total)))),
         el('div', { class: 'box' }, el('h3', {}, 'Manzil'),
           el('div', { style: 'line-height:1.6' }, o.address.address, o.address.note ? el('div', { style: 'color:var(--muted)' }, "Mo'ljal: " + o.address.note) : null),
@@ -516,8 +517,22 @@
         delivery_base_fee: inp(s.delivery_base_fee, { inputmode: 'numeric' }), delivery_per_km: inp(s.delivery_per_km, { inputmode: 'numeric' }),
         free_delivery_from: inp(s.free_delivery_from, { inputmode: 'numeric' }), min_order: inp(s.min_order, { inputmode: 'numeric' }),
         max_delivery_km: inp(s.max_delivery_km, { inputmode: 'decimal' }),
-        store_lat: inp(s.store_lat, { inputmode: 'decimal', placeholder: '41.311081' }), store_lng: inp(s.store_lng, { inputmode: 'decimal', placeholder: '69.240562' }),
+        store_lat: inp(s.store_lat, { inputmode: 'decimal', placeholder: '39.13' }), store_lng: inp(s.store_lng, { inputmode: 'decimal', placeholder: '66.88' }),
+        store_address: inp(s.store_address, { placeholder: "Shahar, ko'cha, uy" }),
+        store_delivery_min: inp(s.store_delivery_min, { inputmode: 'numeric' }), store_delivery_fee: inp(s.store_delivery_fee, { inputmode: 'numeric' }),
       };
+      const yxOn = el('input', { type: 'checkbox' }); yxOn.checked = s.yandex_enabled;
+      const yxCls = el('select', {}, el('option', { value: 'express' }, 'Yengil avtomobil (express)'), el('option', { value: 'courier' }, 'Piyoda / velo kuryer (courier)'));
+      yxCls.value = s.yandex_class || 'express';
+      const here = el('button', { class: 'btn outline', style: 'margin-bottom:14px' }, ico('pinL'), "Do'kondaman — joylashuvni olish");
+      here.addEventListener('click', () => {
+        if (!navigator.geolocation) return toast('Joylashuvni olib bo\'lmadi', true);
+        here.disabled = true;
+        navigator.geolocation.getCurrentPosition((p) => {
+          f.store_lat.value = p.coords.latitude.toFixed(6); f.store_lng.value = p.coords.longitude.toFixed(6);
+          here.disabled = false; toast('Joylashuv olindi — Saqlashni bosing');
+        }, () => { here.disabled = false; toast("Joylashuvga ruxsat bering", true); }, { enableHighAccuracy: true, timeout: 15000 });
+      });
       const cash = el('input', { type: 'checkbox' }); cash.checked = s.cash_enabled;
       const payme = el('input', { type: 'checkbox' }); payme.checked = s.payme_enabled;
       const fld = (label, input) => el('label', { class: 'fld' }, el('span', {}, label), input);
@@ -530,17 +545,26 @@
           free_delivery_from: num(f.free_delivery_from.value) ?? 0, min_order: num(f.min_order.value) ?? 0,
           max_delivery_km: dec(f.max_delivery_km.value) ?? 30, store_lat: dec(f.store_lat.value), store_lng: dec(f.store_lng.value),
           cash_enabled: cash.checked, payme_enabled: payme.checked,
+          store_address: f.store_address.value.trim() || null,
+          store_delivery_min: num(f.store_delivery_min.value) ?? 0, store_delivery_fee: num(f.store_delivery_fee.value) ?? 0,
+          yandex_enabled: yxOn.checked, yandex_class: yxCls.value,
         };
         try { await api('/settings', { method: 'PUT', body }); toast('Saqlandi'); } catch (e) { toast(errText(e.message), true); }
       });
       show(
         el('h3', { class: 'sh' }, ico('store'), "Do'kon"), fld("Do'kon nomi", f.store_name), fld('Yordam telefoni', f.support_phone),
-        el('h3', { class: 'sh' }, ico('truck'), 'Yetkazib berish'),
-        el('div', { class: 'two' }, fld("Boshlang'ich narx", f.delivery_base_fee), fld('Har 1 km uchun', f.delivery_per_km)),
-        el('div', { class: 'two' }, fld('Bepul — shu summadan', f.free_delivery_from), fld('Eng uzoq masofa, km', f.max_delivery_km)),
-        fld('Eng kam buyurtma summasi', f.min_order),
-        el('div', { class: 'two' }, fld("Do'kon lat", f.store_lat), fld("Do'kon lng", f.store_lng)),
-        el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Koordinatani Yandex yoki Google xaritada do'koningizni bosib olasiz."),
+        el('h3', { class: 'sh' }, ico('pinL'), "Do'kon joylashuvi"),
+        fld("Do'kon manzili", f.store_address),
+        el('div', { class: 'two' }, fld('Kenglik (lat)', f.store_lat), fld('Uzunlik (lng)', f.store_lng)),
+        here,
+        el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Yandex kuryer shu nuqtadan olib ketadi va narx shu yerdan hisoblanadi."),
+        el('h3', { class: 'sh' }, ico('store'), "Do'kon yetkazishi"),
+        el('div', { class: 'two' }, fld('Eng kam xarid summasi', f.store_delivery_min), fld('Yetkazish narxi (0 = bepul)', f.store_delivery_fee)),
+        fld('Eng uzoq masofa, km', f.max_delivery_km),
+        el('h3', { class: 'sh' }, ico('truck'), 'Yandex Go yetkazish'),
+        el('label', { class: 'switch' }, 'Yandex Go yoqilgan', yxOn),
+        fld('Kuryer turi', yxCls),
+        el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Narxni mijoz to'laydi: Yandex'ning do'kondan uyigacha bo'lgan narxi buyurtmaga qo'shiladi."),
         el('h3', { class: 'sh' }, ico('card'), "To'lov"),
         el('label', { class: 'switch' }, "Naqd to'lov", cash),
         el('label', { class: 'switch' }, 'Payme', payme),
@@ -567,6 +591,50 @@
       el('div', { class: 'qs' }, el('button', { onclick: () => change(-1) }, '−'), val, el('button', { onclick: () => change(1) }, '+')));
   }
 
+  const YX_ST = {
+    performer_lookup: 'Kuryer qidirilmoqda', performer_draft: 'Kuryer qidirilmoqda', performer_found: 'Kuryer topildi',
+    pickup_arrived: "Kuryer do'konda", ready_for_pickup_confirmation: "Kuryer do'konda", pickuped: "Kuryer yo'lda",
+    delivery_arrived: 'Kuryer manzilda', delivered: 'Yetkazildi', delivered_finish: 'Yetkazildi', accepted: 'Tasdiqlandi',
+    performer_not_found: 'Kuryer topilmadi', cancelled: 'Bekor qilindi', failed: 'Xatolik', estimating_failed: "Baholab bo'lmadi",
+  };
+  function yandexBox(o) {
+    const box = el('div', { class: 'box yxbox' });
+    const ended = !o.yandex_status || /cancel|failed|not_found|returned/.test(o.yandex_status);
+    const canCall = ended && !['cancelled', 'done', 'awaiting_payment'].includes(o.status);
+    const statusEl = el('div', { class: 'yxst' }, o.yandex_status ? (YX_ST[o.yandex_status] || o.yandex_status) : 'Kuryer hali chaqirilmagan');
+    const extra = el('div', { class: 'note', style: 'margin:6px 0 0' },
+      'Mijoz to\'lagan: ' + fmt(o.delivery_fee) + (o.yandex_price ? ' · Yandex narxi: ' + fmt(Math.round(o.yandex_price)) : ''));
+    const busy = (b, on) => { b.disabled = on; };
+    const run = async (b, path, msg) => {
+      busy(b, true);
+      try { const r = await api(`/orders/${o.id}/${path}`, { method: 'POST' }); toast(msg || r.status_text || 'OK'); PAGES.order(o.id); }
+      catch (e) { toast(yxErr(e.message), true); busy(b, false); }
+    };
+    const acts = el('div', { class: 'acts' });
+    if (canCall) {
+      const b = el('button', { class: 'btn' }, ico('truck'), 'Yandex kuryer chaqirish');
+      b.onclick = () => ask(`Yandex kuryer chaqirilsinmi? Narx Yandex biznes hisobingizdan yechiladi.`, () => run(b, 'yandex', 'Kuryer chaqirildi'));
+      acts.append(b);
+    }
+    if (o.yandex_claim_id) {
+      const rf = el('button', { class: 'btn outline' }, 'Holatni yangilash');
+      rf.onclick = () => run(rf, 'yandex/refresh');
+      acts.append(rf);
+    }
+    const cancel = o.yandex_claim_id && !ended
+      ? el('button', { class: 'danger-link', style: 'margin:4px 0 0', onclick: (ev) => ask('Yandex kuryer bekor qilinsinmi? Kuryer yo\'lga chiqqan bo\'lsa, pullik bo\'lishi mumkin.', () => run(ev.target, 'yandex/cancel', 'Bekor qilindi')) }, 'Kuryerni bekor qilish') : null;
+    box.append(el('h3', {}, ico('truck'), ' Yandex Go yetkazish'), statusEl, extra, acts, cancel);
+    return box;
+  }
+  function yxErr(code) {
+    const k = String(code).split(':')[0];
+    return ({
+      YANDEX_NOT_CONFIGURED: "Yandex Delivery tokeni Render'ga qo'shilmagan", YANDEX_AUTH: "Yandex token noto'g'ri yoki muddati o'tgan",
+      YANDEX_UNAVAILABLE: 'Yandex javob bermadi, qayta urinib ko\'ring', STORE_LOCATION_MISSING: "Sozlamalarda do'kon joylashuvini kiriting",
+      ADDRESS_NO_COORDS: 'Mijoz manzilida koordinata yo\'q', ALREADY_CALLED: 'Kuryer allaqachon chaqirilgan', BAD_STATUS: 'Bu holatda chaqirib bo\'lmaydi',
+    })[k] || errText(code);
+  }
+
   function orderCard(o, detail = false) {
     const [stText, stCls] = ST[o.status] || [o.status, ''];
     const act = async (path, body) => {
@@ -583,7 +651,7 @@
         el('div', {}, el('div', { class: 'num' }, '#' + o.number), el('div', { class: 'note', style: 'margin:2px 0 0' }, new Date(o.created_at).toLocaleString('ru-RU'))),
         el('div', { style: 'text-align:right' }, el('div', { class: 'sum' }, fmt(o.total)), el('span', { class: 'tag ' + stCls }, stText))),
       el('div', { class: 'who' }, el('div', { class: 'wl' }, ico('user', 'mut'), o.address.name, ' · ', el('a', { href: 'tel:' + o.address.phone }, o.address.phone)), el('div', { class: 'wl' }, ico('pin', 'mut'), o.address.address)),
-      el('div', {}, el('span', { class: 'tag ' + (o.payment_status === 'paid' ? 'g' : '') }, (o.payment_method === 'payme' ? 'Payme' : 'Naqd') + ' · ' + (o.payment_status === 'paid' ? "to'langan" : o.payment_status === 'refunded' ? 'qaytarilgan' : "to'lanmagan"))),
+      el('div', {}, o.delivery_method === 'yandex' ? el('span', { class: 'tag', style: 'margin-right:6px;background:#fff6cc;color:#7a5a00' }, '🚕 Yandex' + (o.yandex_status ? ' · ' + (YX_ST[o.yandex_status] || o.yandex_status) : '')) : null, el('span', { class: 'tag ' + (o.payment_status === 'paid' ? 'g' : '') }, (o.payment_method === 'payme' ? 'Payme' : 'Naqd') + ' · ' + (o.payment_status === 'paid' ? "to'langan" : o.payment_status === 'refunded' ? 'qaytarilgan' : "to'lanmagan"))),
       acts, cancelBtn);
   }
 

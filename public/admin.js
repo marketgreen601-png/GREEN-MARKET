@@ -245,9 +245,9 @@
 
     async order(id) {
       setTitle('Buyurtma');
-      const { order: o } = await api('/orders/' + id);
+      const { order: o, yx } = await api('/orders/' + id);
       show(orderCard(o, true),
-        o.delivery_method === 'yandex' ? yandexBox(o) : null,
+        o.delivery_method === 'yandex' ? yandexBox(o, yx || {}) : null,
         el('div', { class: 'box' }, el('h3', {}, 'Mahsulotlar'),
           ...o.items.map((it) => el('div', { class: 'row' }, el('span', {}, `${it.title} — ${qtyText(it.qty, it.unit)}`), el('span', { class: 'v' }, fmt(Math.round(it.price * it.qty))))),
           el('div', { class: 'row' }, el('span', {}, o.delivery_method === 'yandex' ? 'Yandex Go (mijoz to\'laydi)' : "Do'kon yetkazadi"), el('span', { class: 'v' }, o.delivery_fee ? fmt(o.delivery_fee) : 'Bepul')),
@@ -522,8 +522,8 @@
         store_delivery_min: inp(s.store_delivery_min, { inputmode: 'numeric' }), store_delivery_fee: inp(s.store_delivery_fee, { inputmode: 'numeric' }),
       };
       const yxOn = el('input', { type: 'checkbox' }); yxOn.checked = s.yandex_enabled;
-      const yxCls = el('select', {}, el('option', { value: 'express' }, 'Yengil avtomobil (express)'), el('option', { value: 'courier' }, 'Piyoda / velo kuryer (courier)'));
-      yxCls.value = s.yandex_class || 'express';
+      const yxCls = el('select', {}, el('option', { value: 'econom' }, 'Start / Ekonom'), el('option', { value: 'business' }, 'Komfort'), el('option', { value: 'comfortplus' }, 'Komfort+'), el('option', { value: 'minivan' }, 'Miniven'));
+      yxCls.value = s.taxi_class || 'econom';
       const here = el('button', { class: 'btn outline', style: 'margin-bottom:14px' }, ico('pinL'), "Do'kondaman — joylashuvni olish");
       here.addEventListener('click', () => {
         if (!navigator.geolocation) return toast('Joylashuvni olib bo\'lmadi', true);
@@ -547,7 +547,7 @@
           cash_enabled: cash.checked, payme_enabled: payme.checked,
           store_address: f.store_address.value.trim() || null,
           store_delivery_min: num(f.store_delivery_min.value) ?? 0, store_delivery_fee: num(f.store_delivery_fee.value) ?? 0,
-          yandex_enabled: yxOn.checked, yandex_class: yxCls.value,
+          yandex_enabled: yxOn.checked, taxi_class: yxCls.value,
         };
         try { await api('/settings', { method: 'PUT', body }); toast('Saqlandi'); } catch (e) { toast(errText(e.message), true); }
       });
@@ -561,10 +561,10 @@
         el('h3', { class: 'sh' }, ico('store'), "Do'kon yetkazishi"),
         el('div', { class: 'two' }, fld('Eng kam xarid summasi', f.store_delivery_min), fld('Yetkazish narxi (0 = bepul)', f.store_delivery_fee)),
         fld('Eng uzoq masofa, km', f.max_delivery_km),
-        el('h3', { class: 'sh' }, ico('truck'), 'Yandex Go yetkazish'),
+        el('h3', { class: 'sh' }, ico('truck'), 'Yandex Go taksi'),
         el('label', { class: 'switch' }, 'Yandex Go yoqilgan', yxOn),
-        fld('Kuryer turi', yxCls),
-        el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Narxni mijoz to'laydi: Yandex'ning do'kondan uyigacha bo'lgan narxi buyurtmaga qo'shiladi."),
+        fld('Taksi tarifi', yxCls),
+        el('div', { class: 'note', style: 'margin:-4px 0 14px' }, "Mijoz do'kondan uyigacha bo'lgan Yandex Go taksi narxini to'laydi."),
         el('h3', { class: 'sh' }, ico('card'), "To'lov"),
         el('label', { class: 'switch' }, "Naqd to'lov", cash),
         el('label', { class: 'switch' }, 'Payme', payme),
@@ -597,8 +597,18 @@
     delivery_arrived: 'Kuryer manzilda', delivered: 'Yetkazildi', delivered_finish: 'Yetkazildi', accepted: 'Tasdiqlandi',
     performer_not_found: 'Kuryer topilmadi', cancelled: 'Bekor qilindi', failed: 'Xatolik', estimating_failed: "Baholab bo'lmadi",
   };
-  function yandexBox(o) {
+  function yandexBox(o, yx) {
     const box = el('div', { class: 'box yxbox' });
+    if (!yx.courier_api) {
+      // Oddiy Yandex Go taksi: ilova yo'nalish bilan ochiladi, taksini o'zingiz tasdiqlaysiz
+      const open = el('button', { class: 'btn', disabled: !yx.taxi_link }, ico('truck'), "Yandex Go'da taksi chaqirish");
+      open.onclick = () => { if (TG && TG.openLink) TG.openLink(yx.taxi_link); else window.open(yx.taxi_link, '_blank'); };
+      box.append(el('h3', {}, ico('truck'), ' Yandex Go taksi'),
+        el('div', { class: 'note', style: 'margin:2px 0 10px' }, "Mijoz to'lagan taksi puli: " + fmt(o.delivery_fee) + ". Ilova do'kon → mijoz manzili bilan ochiladi, tarifni tanlab buyurtma bering."),
+        yx.taxi_link ? null : el('div', { class: 'note', style: 'color:var(--danger)' }, "Do'kon joylashuvi yoki mijoz koordinatasi yo'q"),
+        el('div', { class: 'acts' }, open));
+      return box;
+    }
     const ended = !o.yandex_status || /cancel|failed|not_found|returned/.test(o.yandex_status);
     const canCall = ended && !['cancelled', 'done', 'awaiting_payment'].includes(o.status);
     const statusEl = el('div', { class: 'yxst' }, o.yandex_status ? (YX_ST[o.yandex_status] || o.yandex_status) : 'Kuryer hali chaqirilmagan');

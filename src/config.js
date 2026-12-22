@@ -33,6 +33,8 @@ const config = {
   // Yandex Maps JS API kaliti brauzerda ochiq bo'ladi — kabinetda domen bo'yicha cheklang
   yandexMapsKey: env('YANDEX_MAPS_KEY'),
   yandexDeliveryToken: env('YANDEX_DELIVERY_TOKEN'),
+  yandexTaxiClid: env('YANDEX_TAXI_CLID'),
+  yandexTaxiKey: env('YANDEX_TAXI_APIKEY'),
 };
 
 config.paymeCheckoutUrl = config.paymeTestMode

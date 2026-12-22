@@ -454,7 +454,19 @@ function router() {
     else if (q.status) query = query.eq('status', q.status);
     res.json({ orders: must(await query.order('created_at', { ascending: false }).range(q.offset, q.offset + 49)) });
   }));
-  r.get('/orders/:id', wrap(async (req, res) => res.json({ order: await loadOrderFull(uuid.parse(req.params.id)) })));
+  r.get('/orders/:id', wrap(async (req, res) => {
+    const order = await loadOrderFull(uuid.parse(req.params.id));
+    let yx = null;
+    if (order.delivery_method === 'yandex') {
+      const st = await getSettings();
+      const a = order.address || {};
+      yx = {
+        courier_api: yandex.enabled(),
+        taxi_link: st.store_lat != null && a.lat != null ? yandex.taxiDeepLink(st, a) : null,
+      };
+    }
+    res.json({ order, yx });
+  }));
   r.post('/orders/:id/status', json, wrap(async (req, res) => {
     const { status } = z.object({ status: z.enum(['in_progress', 'delivering', 'done', 'cancelled']) }).parse(req.body);
     res.json({ order: await setOrderStatus(uuid.parse(req.params.id), status, req.admin) });
@@ -518,6 +530,7 @@ function router() {
     store_delivery_fee: z.number().int().min(0).max(10_000_000).optional(),
     yandex_enabled: z.boolean().optional(),
     yandex_class: z.enum(['courier', 'express']).optional(),
+    taxi_class: z.enum(['econom', 'business', 'comfortplus', 'minivan']).optional(),
   });
   r.get('/settings', wrap(async (_req, res) => res.json({ settings: must(await db().from('settings').select('*').eq('id', 1).single()) })));
   r.put('/settings', json, wrap(async (req, res) => {

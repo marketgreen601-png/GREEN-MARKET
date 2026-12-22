@@ -331,7 +331,7 @@ function router() {
       error: !storeQ.ok ? storeQ.reason : null,
     };
     let yx = { available: false, fee: null, error: 'YANDEX_DISABLED' };
-    if (settings.yandex_enabled && yandex.enabled()) {
+    if (settings.yandex_enabled && yandex.priceEnabled()) {
       try {
         const q = await yandex.quote({ settings, address, weight: await itemsWeight(items) });
         yx = { available: true, fee: q.fee, eta: q.eta, km: q.km };

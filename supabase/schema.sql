@@ -337,3 +337,4 @@ alter table public.orders
   add column if not exists yandex_claim_id text,
   add column if not exists yandex_status text,
   add column if not exists yandex_price numeric(14,2);
+alter table public.settings add column if not exists taxi_class text not null default 'econom' check (taxi_class in ('econom','business','comfortplus','minivan'));

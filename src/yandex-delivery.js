@@ -10,7 +10,57 @@ const HOST = 'https://b2b.taxi.yandex.net/b2b/cargo/integration/v2';
 const quoteCache = new Map(); // key -> { at, value }
 const QUOTE_TTL = 3 * 60 * 1000;
 
-const enabled = () => !!config.yandexDeliveryToken;
+const enabled = () => !!config.yandexDeliveryToken;          // kuryer API (shartnoma bilan)
+const taxiEnabled = () => !!(config.yandexTaxiClid && config.yandexTaxiKey); // taksi narxi (bepul kalit)
+const priceEnabled = () => taxiEnabled() || enabled();
+
+/** Yandex Go taksi narxi: do'kon → mijoz uyi (Trip information API). */
+async function taxiQuote({ settings, address }) {
+  const cls = settings.taxi_class || 'econom';
+  const key = ['taxi', cls, Number(address.lat).toFixed(4), Number(address.lng).toFixed(4), settings.store_lat, settings.store_lng].join('|');
+  const hit = quoteCache.get(key);
+  if (hit && Date.now() - hit.at < QUOTE_TTL) return hit.value;
+  const rll = `${Number(settings.store_lng)},${Number(settings.store_lat)}~${Number(address.lng)},${Number(address.lat)}`;
+  const u = `https://taxi-routeinfo.taxi.yandex.net/taxi_info?clid=${encodeURIComponent(config.yandexTaxiClid)}&rll=${encodeURIComponent(rll)}&class=${encodeURIComponent(cls)}&lang=ru`;
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), 8000);
+  let data;
+  try {
+    const r = await fetch(u, { headers: { 'YaTaxi-Api-Key': config.yandexTaxiKey, Accept: 'application/json' }, signal: ctl.signal });
+    const text = await r.text();
+    try { data = JSON.parse(text); } catch (_) { data = { raw: text.slice(0, 200) }; }
+    if (!r.ok) {
+      console.warn('[yandex-taxi]', r.status, JSON.stringify(data).slice(0, 300));
+      throw Object.assign(new Error(r.status === 401 || r.status === 403 ? 'YANDEX_AUTH' : 'YANDEX_UNAVAILABLE'), { http: 502 });
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') throw Object.assign(new Error('YANDEX_UNAVAILABLE'), { http: 504 });
+    throw e;
+  } finally { clearTimeout(tm); }
+  const opt = (data.options || []).find((o) => o.class_name === cls) || (data.options || [])[0];
+  const price = Number(opt && opt.price);
+  if (!Number.isFinite(price) || price <= 0) throw Object.assign(new Error('YANDEX_UNAVAILABLE'), { http: 502 });
+  const value = {
+    price,
+    fee: Math.ceil(price / 100) * 100,
+    currency: data.currency || 'UZS',
+    eta: data.time != null ? Math.max(1, Math.round(Number(data.time) / 60)) : null,
+    km: data.distance != null ? Math.round(Number(data.distance) / 100) / 10 : null,
+    source: 'taxi',
+  };
+  quoteCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+/** Admin telefonida Yandex Go ilovasini do'kon → mijoz yo'nalishi bilan ochadigan havola. */
+function taxiDeepLink(settings, address) {
+  const q = new URLSearchParams({
+    'start-lat': String(settings.store_lat), 'start-lon': String(settings.store_lng),
+    'end-lat': String(address.lat), 'end-lon': String(address.lng),
+    tariffClass: settings.taxi_class || 'econom', ref: 'greenmarket', appmetrica_tracking_id: '1178268795219780156',
+  });
+  return `https://3.redirect.appmetrica.yandex.com/route?${q}`;
+}
 
 async function call(path, body, { query = '', timeout = 9000 } = {}) {
   if (!enabled()) throw Object.assign(new Error('YANDEX_NOT_CONFIGURED'), { http: 503 });
@@ -56,6 +106,7 @@ async function quote({ settings, address, weight }) {
     throw Object.assign(new Error('STORE_LOCATION_MISSING'), { http: 503 });
   }
   if (address.lat == null || address.lng == null) throw Object.assign(new Error('ADDRESS_NO_COORDS'), { http: 400 });
+  if (taxiEnabled()) return taxiQuote({ settings, address });
   const cls = settings.yandex_class || 'express';
   const wb = Math.ceil(weight / 5) * 5; // 5 kg li bosqich — kesh uchun
   const key = [cls, wb, Number(address.lat).toFixed(4), Number(address.lng).toFixed(4), settings.store_lat, settings.store_lng].join('|');
@@ -159,4 +210,4 @@ const STATUS_UZ = {
   returning: 'Qaytarilmoqda', returned_finish: 'Qaytarildi',
 };
 
-module.exports = { enabled, quote, estimateWeight, createAndAccept, info, cancel, STATUS_UZ };
+module.exports = { enabled, taxiEnabled, priceEnabled, taxiDeepLink, quote, estimateWeight, createAndAccept, info, cancel, STATUS_UZ };

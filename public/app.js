@@ -625,6 +625,7 @@
       show(
         el('div', { class: 'page-title' }, t('dl_title')),
         el('div', {}, dopt('store'), dopt('yandex')),
+        delivery === 'yandex' && ok ? el('div', { class: 'note', style: 'margin:-2px 2px 10px' }, t('dl_taxi_note')) : null,
         el('div', { class: 'page-title', style: 'margin-top:6px' }, t('pay_type')),
         el('div', {},
           st.payme_enabled ? opt('payme', t('payme'), t('payme_sub'), 'card', t('recommended')) : null,

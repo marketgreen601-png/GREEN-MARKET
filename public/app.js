@@ -842,6 +842,21 @@
     const mapSearch = el('input', { type: 'search', placeholder: t('map_search'), enterkeyhint: 'search' });
     const mapNote = el('div', { class: 'note' }, t('map_hint'));
     let geoSeq = 0;
+    // zaxira: OpenStreetMap (Nominatim) — so'rov mijoz telefonidan ketadi, kalit kerak emas
+    async function osmReverse(la, lo) {
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la.toFixed(6)}&lon=${lo.toFixed(6)}&zoom=18&addressdetails=1&accept-language=${LANG === 'ru' ? 'ru,uz' : 'uz,ru'}`, { signal: AbortSignal.timeout(7000) });
+        if (!r.ok) return null;
+        const j = await r.json();
+        const a = j.address || {};
+        const city = a.city || a.town || a.village || a.county || a.state;
+        const area = a.suburb || a.neighbourhood || a.quarter || a.residential;
+        const street = a.road || a.pedestrian || a.street;
+        const house = a.house_number;
+        const parts = [city, area, street && house ? `${street}, ${house}` : (street || (house ? `${house}-uy` : null))].filter(Boolean);
+        return parts.length ? [...new Set(parts)].join(', ') : null;
+      } catch (_) { return null; }
+    }
     async function serverReverse(la, lo) {
       try {
         const { address } = await api(`/geocode?lat=${la.toFixed(6)}&lng=${lo.toFixed(6)}`);
@@ -863,6 +878,7 @@
           }
         }
       } catch (_) { /* Yandex ishlamasa — server */ }
+      if (!text) text = await osmReverse(coords[0], coords[1]);
       if (!text) text = await serverReverse(coords[0], coords[1]);
       if (my !== geoSeq) return;
       if (text) f.address.value = text.slice(0, 250);
@@ -877,7 +893,8 @@
       loadYmaps(st.maps_key).then((ym) => {
         const center = st.store_lat != null ? [st.store_lat, st.store_lng] : [41.311081, 69.240562];
         ymap = new ym.Map(mapBox.firstChild, { center, zoom: 15, controls: ['zoomControl'] }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
-        ymap.events.add('actionend', () => reverse(ymap.getCenter()));
+        let mvT = null;
+        ymap.events.add('actionend', () => { clearTimeout(mvT); mvT = setTimeout(() => reverse(ymap.getCenter()), 700); });
         reverse(center);
       }).catch((err) => {
         mapSearch.parentNode && mapSearch.parentNode.remove(); mapNote.remove();

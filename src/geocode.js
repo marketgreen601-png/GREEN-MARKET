@@ -3,8 +3,9 @@
 // 1) Yandex HTTP Geokoder (YANDEX_MAPS_KEY bo'lsa), 2) zaxira: OpenStreetMap Nominatim.
 const { config } = require('./config');
 
+let yandexBadUntil = 0;
 async function yandex(lat, lng, lang) {
-  if (!config.yandexMapsKey) return null;
+  if (!config.yandexMapsKey || Date.now() < yandexBadUntil) return null;
   const url = `https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(config.yandexMapsKey)}`
     + `&geocode=${lng},${lat}&format=json&results=1&lang=${lang === 'ru' ? 'ru_RU' : 'uz_UZ'}`;
   try {
@@ -12,6 +13,7 @@ async function yandex(lat, lng, lang) {
     if (!res.ok) {
       const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
       console.warn(`[geocode] yandex HTTP ${res.status}: ${body}`);
+      if (res.status === 403) yandexBadUntil = Date.now() + 30 * 60_000; // kalit yaroqsiz — 30 daqiqa so'ramaymiz
       return null;
     }
     const j = await res.json();
@@ -51,7 +53,9 @@ async function osm(lat, lng, lang) {
   }
 }
 
+let photonBadUntil = 0;
 async function photon(lat, lng) {
+  if (Date.now() < photonBadUntil) return null;
   try {
     const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`, {
       headers: { 'User-Agent': `GreenMarketBot/1.0 (${config.publicUrl})` }, signal: AbortSignal.timeout(6000),
@@ -67,6 +71,7 @@ async function photon(lat, lng) {
     return parts.length ? [...new Set(parts)].join(', ') : null;
   } catch (e) {
     console.warn('[geocode] photon error:', e.message);
+    photonBadUntil = Date.now() + 30 * 60_000;
     return null;
   }
 }

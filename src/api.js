@@ -65,7 +65,7 @@ async function auth(req, _res, next) {
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-const PRODUCT_FIELDS = 'id,category_id,name,description,barcode,price,stock,image_url,unit,step';
+const PRODUCT_FIELDS = 'id,category_id,name,description,barcode,price,stock,image_url,image_credit,unit,step';
 const nfix = (p) => (p ? { ...p, stock: Number(p.stock), step: Number(p.step) } : p);
 
 function userView(u) {

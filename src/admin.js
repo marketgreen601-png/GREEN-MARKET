@@ -323,6 +323,7 @@ function router() {
     unit: z.enum(['pcs', 'kg']).default('pcs'),
     step: z.number().positive().max(100).default(1),
     image_url: url.optional().nullable(),
+    image_credit: z.string().trim().max(120).optional().nullable(),
     ikpu_code: z.string().trim().regex(/^\d{17}$/, 'MXIK 17 raqam').optional().nullable().or(z.literal('')),
     package_code: z.string().trim().max(32).optional().nullable(),
     units: z.number().int().min(0).max(99999999).optional().nullable(),
@@ -344,15 +345,35 @@ function router() {
     const code = z.string().regex(/^[0-9A-Za-z-]{4,32}$/).parse(req.params.code);
     const mx = require('./mxik');
     const variants = mx.barcodeVariants(code);
+    const offP = require('./off').lookup(variants.find((v) => v.length === 13) || code).catch(() => null);
     const existing = must(await db().from('products').select('*').in('barcode', variants).order('active', { ascending: false }).limit(1));
-    if (existing.length) return res.json({ product: existing[0] });
+    if (existing.length) return res.json({ product: existing[0], off: await offP });
     const res1 = mx.search(code, 25);
     const exact = res1.find((x) => !x.similar) || null;
     // karobka kodi bo'lsa — dona kodini saqlaymiz
     const unitCode = exact && exact.barcode ? exact.barcode : (variants.find((v) => v.length === 13) || code);
     const catKey = exact ? exact.cat : (res1[0] && res1[0].cat) || null;
-    res.json({ product: null, mxik: exact, barcode: unitCode, similar: exact ? [] : res1.filter((x) => x.similar).slice(0, 10), cat: catKey ? { key: catKey, name: mx.CAT_NAMES[catKey] } : null });
+    const off = await offP;
+    res.json({ product: null, off, mxik: exact, barcode: unitCode, similar: exact ? [] : res1.filter((x) => x.similar).slice(0, 10), cat: catKey ? { key: catKey, name: mx.CAT_NAMES[catKey] } : null });
   }));
+  // Open Food Facts'dan mahsulot rasmini olib, optimallashtirib saqlash
+  r.post('/products/image-from-catalog', json, uploadLimiter, wrap(async (req, res) => {
+    const { barcode } = z.object({ barcode: z.string().regex(/^\d{8,14}$/) }).parse(req.body);
+    const off = require('./off');
+    const mx = require('./mxik');
+    let info = null;
+    for (const v of mx.barcodeVariants(barcode)) { info = await off.lookup(v); if (info && info.image) break; }
+    if (!info || !info.image) throw httpError(404, 'NO_CATALOG_IMAGE');
+    let buf;
+    try { buf = await off.downloadImage(info.image_full || info.image); } catch (_) { buf = await off.downloadImage(info.image); }
+    let img;
+    try { img = await require('./images').optimize(buf); } catch (_) { throw httpError(400, 'BAD_IMAGE'); }
+    const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${img.ext}`;
+    const { error } = await db().storage.from('media').upload(path, img.buf, { contentType: img.mime, upsert: false, cacheControl: '31536000' });
+    if (error) throw error;
+    res.json({ url: db().storage.from('media').getPublicUrl(path).data.publicUrl, credit: 'Open Food Facts (CC BY-SA)' });
+  }));
+
   // MXIK katalogidan qidirish (nom yoki shtrix-kod)
   r.get('/mxik', wrap(async (req, res) => {
     const { q } = z.object({ q: z.string().trim().min(1).max(80) }).parse(req.query);

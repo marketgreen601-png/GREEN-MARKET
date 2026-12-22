@@ -159,6 +159,8 @@
     return n.slice(0, 200);
   }
 
+  const offName = (o) => (o && o.name ? [o.brand && !o.name.toLowerCase().includes(o.brand.toLowerCase()) ? o.brand : null, o.name, o.quantity].filter(Boolean).join(' ').slice(0, 200) : '');
+
   async function scanAdd() {
     const code = await scanBarcode();
     if (!code) return;
@@ -175,9 +177,9 @@
       const typed = document.querySelector('.fld input[maxlength="200"]');
       PAGES.product({
         ...base, barcode: r.barcode || code, ikpu_code: m ? m.code : null,
-        name: (typed && typed.value.trim()) || (m ? prettyName(m.name) : ''),
+        name: (typed && typed.value.trim()) || (m ? prettyName(m.name) : offName(r.off)),
         _autoCat: r.cat || null,
-        _scan: { code: r.barcode || code, mxik: m, similar: r.similar || [] },
+        _scan: { code: r.barcode || code, mxik: m, similar: r.similar || [], off: r.off || null },
       });
     } catch (e) { toast(errText(e.message), true); }
   }
@@ -323,7 +325,28 @@
       const photo = el('button', { class: 'photo', type: 'button' });
       const paintPhoto = () => photo.replaceChildren(p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('div', { style: 'text-align:center;display:grid;justify-items:center;gap:6px' }, ico('camera'), 'Rasm qo\'shish'));
       paintPhoto();
-      photo.addEventListener('click', async () => { const u = await pickImage(); if (u) { p.image_url = u; paintPhoto(); } });
+      photo.addEventListener('click', async () => { const u = await pickImage(); if (u) { p.image_url = u; p.image_credit = null; paintPhoto(); paintCredit(); } });
+      const credit = el('div', { class: 'note', style: 'text-align:center;margin:-6px 0 10px' });
+      const catBtn = el('button', { type: 'button', class: 'btn outline small', style: 'margin:0 auto 12px;display:flex' }, ico('image'), 'Katalogdan rasm olish');
+      const paintCredit = () => {
+        credit.textContent = p.image_credit ? 'Rasm: ' + p.image_credit : '';
+        catBtn.style.display = p.barcode && /^\d{8,14}$/.test(p.barcode) ? 'flex' : 'none';
+      };
+      async function fromCatalog(silent) {
+        const code = (p.barcode || '').trim();
+        if (!/^\d{8,14}$/.test(code)) return;
+        catBtn.disabled = true;
+        if (!silent) toast('Katalogdan rasm qidirilmoqda…');
+        try {
+          const r = await api('/products/image-from-catalog', { method: 'POST', body: { barcode: code } });
+          p.image_url = r.url; p.image_credit = r.credit; paintPhoto(); paintCredit();
+          toast('Rasm katalogdan olindi');
+        } catch (e) { if (!silent || e.message !== 'NO_CATALOG_IMAGE') toast(e.message === 'NO_CATALOG_IMAGE' ? "Bu shtrix-kod uchun katalogda rasm yo'q — o'zingiz suratga oling" : errText(e.message), true); }
+        catBtn.disabled = false;
+      }
+      catBtn.addEventListener('click', () => fromCatalog(false));
+      paintCredit();
+      if (!p.image_url && p._scan && p._scan.off && p._scan.off.image) fromCatalog(true);
 
       const inp = (val, attrs = {}) => el('input', { value: val ?? '', ...attrs });
       const name = inp(p.name, { maxlength: 200, placeholder: 'Masalan: Olma Golden 1 kg' });
@@ -374,6 +397,7 @@
       }));
       barcode.addEventListener('change', async () => {
         const bc = barcode.value.trim();
+        p.barcode = bc; paintCredit();
         if (ikpu.value.trim() || !/^\d{8,14}$/.test(bc)) return;
         try {
           const { results } = await api('/mxik?q=' + bc);
@@ -387,7 +411,7 @@
       save.addEventListener('click', async () => {
         const body = {
           name: name.value.trim(), price: num(price.value), stock: dnum(stock.value) ?? 0, unit: p.unit, step: p.step, category_id: p.category_id || null,
-          image_url: p.image_url || null, active: active.checked, description: desc.value.trim() || null, barcode: barcode.value.trim() || null,
+          image_url: p.image_url || null, image_credit: p.image_url ? (p.image_credit || null) : null, active: active.checked, description: desc.value.trim() || null, barcode: barcode.value.trim() || null,
           ikpu_code: ikpu.value.trim() || null, package_code: pack.value.trim() || null, vat_percent: 0, units: num(units.value), sort: p.sort || 0,
         };
         if (!body.name) return toast('Nomini yozing', true);
@@ -419,7 +443,7 @@
       } }, ico('scan'));
       show(
         scanInfo,
-        photo,
+        photo, credit, catBtn,
         fld('Nomi', name),
         el('div', { class: 'fld' }, el('span', {}, "Qanday sotiladi"), unitBox),
         stepWrap,

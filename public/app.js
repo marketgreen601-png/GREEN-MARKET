@@ -297,7 +297,8 @@
         p.description ? el('p', { style: 'color:var(--muted);line-height:1.5;margin:0 0 12px' }, p.description) : null,
         el('div', { class: 'row' }, el('span', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', { style: 'font-size:20px' }, fmt(p.price))),
         el('div', { class: 'row', style: 'margin-bottom:16px' }, el('span', {}, t('in_stock')), el('span', { class: 'v' }, p.stock > 0 ? qtyLabel(p, p.stock) : t('none'))),
-        btn)));
+        btn,
+        p.image_credit ? el('div', { style: 'font-size:11px;color:var(--muted);text-align:center;margin-top:10px' }, '📷 ' + p.image_credit) : null)));
     document.body.append(bg);
   }
 
@@ -401,6 +402,37 @@
       ...cats.map((c) => el('button', { class: 'chip' + (S.category === c.id ? ' active' : ''), onclick: () => { S.category = c.id; S.query = ''; $('#q').value = ''; go('#/'); } }, c.name)));
   }
 
+  // Bannerlar o'zi almashib turadi (4,5 soniyada), barmoq bilan surish ham ishlaydi
+  let bannerTimer = null;
+  function bannerCarousel(list) {
+    clearInterval(bannerTimer);
+    const track = el('div', { class: 'banners' }, ...list.map((b, i) => el('div', {
+      class: 'banner',
+      onclick: () => { if (b.link_category) { S.category = b.link_category; go('#/'); } },
+    }, el('img', { src: b.image_url, alt: b.title || '', loading: i ? 'lazy' : 'eager', decoding: 'async' }))));
+    if (list.length < 2) return track;
+    const dots = el('div', { class: 'bdots' }, ...list.map(() => el('i')));
+    let idx = 0, pausedUntil = 0;
+    const paint = () => [...dots.children].forEach((d, i) => d.classList.toggle('on', i === idx));
+    track.addEventListener('scroll', () => {
+      const w = track.clientWidth || 1;
+      const i = Math.round(track.scrollLeft / (w + 10));
+      if (i !== idx) { idx = Math.max(0, Math.min(list.length - 1, i)); paint(); }
+    }, { passive: true });
+    const pause = () => { pausedUntil = Date.now() + 6000; };
+    track.addEventListener('touchstart', pause, { passive: true });
+    track.addEventListener('pointerdown', pause);
+    paint();
+    bannerTimer = setInterval(() => {
+      if (!track.isConnected) return clearInterval(bannerTimer);
+      if (Date.now() < pausedUntil || document.hidden) return;
+      idx = (idx + 1) % list.length;
+      track.scrollTo({ left: idx * (track.clientWidth + 10), behavior: 'smooth' });
+      paint();
+    }, 4500);
+    return el('div', { class: 'bwrap' }, track, dots);
+  }
+
   route(/^\/$/, async () => {
     if (!S.query && !S.category && !S.firstProducts && (!S.homeAt || Date.now() - S.homeAt > 60_000)) {
       try { S.homeProducts = (await api('/products?limit=300')).products; } catch (_) { /* eski ro'yxat qoladi */ }
@@ -415,12 +447,7 @@
       parts.push(el('div', { class: 'closed-bar' }, el('b', {}, stH.orders_paused ? t('paused_t') : t('closed_t')),
         el('span', {}, stH.orders_paused ? t('paused_s') : t('closed_s', { open: stH.open_time, close: stH.close_time }))));
     }
-    if (!S.query && S.boot.banners.length) {
-      parts.push(el('div', { class: 'banners' }, ...S.boot.banners.map((b) => el('div', {
-        class: 'banner',
-        onclick: () => { if (b.link_category) { S.category = b.link_category; go('#/'); } },
-      }, el('img', { src: b.image_url, alt: b.title || '' })))));
-    }
+    if (!S.query && S.boot.banners.length) parts.push(bannerCarousel(S.boot.banners));
     // Bosh sahifa: har bir turkum alohida bo'lim (supermarket uslubida)
     if (!S.query && !S.category && (S.firstProducts || S.homeProducts)) {
       const all = S.firstProducts || S.homeProducts; S.homeProducts = all; S.firstProducts = null;

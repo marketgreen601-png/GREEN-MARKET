@@ -262,3 +262,7 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 
 .closed-bar{background:#fff4e5;border:1px solid #ffd59e;color:#7a4b00;border-radius:16px;padding:12px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:2px;font-size:14px}
 .closed-bar b{font-size:15px}
+.bwrap{position:relative}
+.bdots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px;pointer-events:none}
+.bdots i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.55);transition:width .25s,background .25s}
+.bdots i.on{width:16px;background:#fff}

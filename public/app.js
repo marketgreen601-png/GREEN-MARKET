@@ -953,6 +953,15 @@
       save);
   });
 
+  // brauzer xavfsizlik qoidasi biror narsani to'ssa — sababini logga yuboramiz (xaritani sozlash uchun)
+  const cspSeen = new Set();
+  document.addEventListener('securitypolicyviolation', (e) => {
+    const key = `${e.violatedDirective} ${String(e.blockedURI).slice(0, 80)}`;
+    if (cspSeen.has(key) || cspSeen.size > 10) return;
+    cspSeen.add(key);
+    try { fetch('/api/client-log', { method: 'POST', headers: { Authorization: 'tma ' + initData, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'csp', msg: key }) }); } catch (_) {}
+  });
+
   // Yandex Maps 2.1 ni faqat kerak bo'lganda yuklaymiz
   let ymapsPromise = null;
   function loadYmaps(key) {
@@ -967,7 +976,7 @@
       };
       s.onerror = () => { ymapsPromise = null; reject(new Error("api-maps.yandex.ru ga ulanib bo'lmadi")); };
       document.head.append(s);
-      setTimeout(() => reject(new Error('Xarita 15 soniyada yuklanmadi')), 15000);
+      setTimeout(() => reject(new Error('Xarita 15 soniyada yuklanmadi (ymaps=' + (window.ymaps ? 'bor' : "yo'q") + ')')), 15000);
     });
     return ymapsPromise;
   }

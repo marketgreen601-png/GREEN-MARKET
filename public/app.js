@@ -4,6 +4,8 @@
   const initData = TG ? TG.initData : '';
   const $ = (s, r = document) => r.querySelector(s);
   const view = $('#view');
+  // bo'sh (null/false) bloklar ekranda "null" bo'lib chiqmasligi uchun
+  const show = (...kids) => view.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 
   // ---------- til ----------
   let LANG = 'uz';
@@ -145,7 +147,7 @@
       const m = h.match(re);
       if (m) {
         window.scrollTo(0, 0);
-        try { await fn(...m.slice(1)); } catch (e) { view.replaceChildren(el('div', { class: 'empty' }, el('h3', {}, t('error')), el('p', {}, errText(e.message)))); }
+        try { await fn(...m.slice(1)); } catch (e) { show(el('div', { class: 'empty' }, el('h3', {}, t('error')), el('p', {}, errText(e.message)))); }
         return;
       }
     }
@@ -169,8 +171,11 @@
     });
 
     const action = el('div');
+    let bottomEl = null;
     const paint = () => {
       const q = S.cart[p.id] || 0;
+      // savatda bo'lsa — "− 1 +" narx ostida butun kenglikda (tor kartada sig'ishi uchun)
+      if (bottomEl) bottomEl.classList.toggle('stack', q > 0 && p.unit !== 'kg');
       if (p.stock <= 0) {
         action.replaceChildren(el('button', { class: 'add', disabled: true, html: ICON.plus }));
       } else if (p.unit === 'kg') {
@@ -194,7 +199,7 @@
       el('div', { class: 'body' },
         el('div', { class: 'meta' }, el('span', {}, p.unit === 'kg' ? t('by_weight') : (p.barcode || '')), el('span', { class: 'left' }, p.stock > 0 ? (p.stock <= (p.unit === 'kg' ? 5 : 20) ? t(p.unit === 'kg' ? 'left_kg' : 'left', { n: r3(p.stock) }) : '') : t('sold_out'))),
         el('div', { class: 'name' }, p.name),
-        el('div', { class: 'bottom' }, el('div', { class: 'price' }, el('small', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', {}, fmt(p.price))), action)));
+        (bottomEl = el('div', { class: 'bottom' + ((S.cart[p.id] || 0) > 0 && p.unit !== 'kg' ? ' stack' : '') }, el('div', { class: 'price' }, el('small', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', {}, fmt(p.price))), action))));
   }
 
   // Kilogramli mahsulot: mijoz yo so'mda, yo kilogrammda yozadi — ikkinchisi o'zi hisoblanadi
@@ -420,7 +425,7 @@
             c.id ? el('button', { class: 'sec-all', onclick: () => { S.category = c.id; go('#/'); } }, t('see_all'), el('span', { html: ICON.chev })) : null),
           el('div', { class: 'hrow' }, ...list.slice(0, 12).map(productCard))));
       parts.push(...(sections.length ? sections : [el('div', { class: 'empty' }, el('h3', {}, t('nothing_found')))]));
-      view.replaceChildren(...parts);
+      show(...parts);
       renderStoriesRow();
       return;
     }
@@ -429,7 +434,7 @@
       el('h2', {}, S.query ? `“${S.query}”` : (cat ? cat.name : t('all_products'))),
       cat && cat.subtitle ? el('p', {}, cat.subtitle) : null));
     parts.push(grid);
-    view.replaceChildren(...parts);
+    show(...parts);
     renderStoriesRow();
 
     grid.append(el('div', { class: 'spinner', style: 'grid-column:1/-1' }));
@@ -461,10 +466,10 @@
 
   route(/^\/cart$/, async () => {
     setTab('cart'); backButton(false); $('#top').classList.add('hidden');
-    view.replaceChildren(el('div', { class: 'spinner' }));
+    show(el('div', { class: 'spinner' }));
     const items = await cartProducts();
     if (!items.length) {
-      view.replaceChildren(el('div', { class: 'page-title' }, t('cart')),
+      show(el('div', { class: 'page-title' }, t('cart')),
         el('div', { class: 'empty' }, el('div', { class: 'ico', html: ICON.cart }), el('h3', {}, t('cart_empty')), el('p', {}, t('cart_empty_sub')),
           el('button', { class: 'btn small', style: 'margin:auto', onclick: () => go('#/') }, t('see_products'))));
       return;
@@ -474,7 +479,7 @@
       if (!list.length) return render();
       const sub = list.reduce((a, p) => a + lineSum(p, S.cart[p.id]), 0);
       const n = list.length;
-      view.replaceChildren(
+      show(
         el('div', { class: 'page-title' }, t('cart_n', { n })),
         ...list.map((p) => el('div', { class: 'citem' },
           p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('img', { alt: '' }),
@@ -523,7 +528,7 @@
   // ---------- Rasmiylashtirish ----------
   route(/^\/checkout$/, async () => {
     setTab('cart'); backButton(true); $('#top').classList.add('hidden');
-    view.replaceChildren(el('div', { class: 'spinner' }));
+    show(el('div', { class: 'spinner' }));
     const [items, { addresses }] = await Promise.all([cartProducts(), api('/addresses')]);
     await fixAddresses(addresses);
     if (!items.length) return go('#/cart');
@@ -566,7 +571,7 @@
       const ok = quote && !quote.error;
       submit.textContent = payment === 'payme' ? t('pay_payme') : t('place_order');
       submit.disabled = !ok;
-      view.replaceChildren(
+      show(
         el('div', { class: 'page-title' }, t('pay_type')),
         el('div', {},
           st.payme_enabled ? opt('payme', t('payme'), t('payme_sub'), 'card', t('recommended')) : null,
@@ -600,9 +605,9 @@
 
   route(/^\/orders$/, async () => {
     setTab('profile'); backButton(true); $('#top').classList.add('hidden');
-    view.replaceChildren(el('div', { class: 'spinner' }));
+    show(el('div', { class: 'spinner' }));
     const { orders } = await api('/orders');
-    view.replaceChildren(el('div', { class: 'page-title' }, t('my_orders')),
+    show(el('div', { class: 'page-title' }, t('my_orders')),
       orders.length ? el('div', { class: 'olist' }, ...orders.map((o) => el('a', { href: '#/orders/' + o.id },
         el('div', {}, el('b', {}, '#' + o.number), el('div', { style: 'font-size:12px;color:var(--muted);margin-top:4px' }, new Date(o.created_at).toLocaleString('ru-RU'))),
         el('div', { style: 'text-align:right' }, el('div', {}, el('b', {}, fmt(o.total))), el('span', { class: 'pill' + (o.status === 'cancelled' ? ' red' : '') }, statusText(o.status))))))
@@ -611,7 +616,7 @@
 
   route(/^\/orders\/([0-9a-f-]{36})$/, async (id) => {
     setTab('profile'); backButton(true); $('#top').classList.add('hidden');
-    view.replaceChildren(el('div', { class: 'spinner' }));
+    show(el('div', { class: 'spinner' }));
     const { order: o, pay_url } = await api('/orders/' + id);
     const stepIdx = { awaiting_payment: 0, new: 1, in_progress: 2, delivering: 2, done: 3 }[o.status] || 0;
     const actions = el('div');
@@ -626,7 +631,7 @@
         }),
       }, t('cancel_order')));
     }
-    view.replaceChildren(
+    show(
       el('button', { class: 'btn ghost', style: 'justify-content:flex-start;padding:0', onclick: () => go('#/orders') }, t('back_orders')),
       el('div', { class: 'box' },
         el('div', { style: 'display:flex;justify-content:space-between;align-items:flex-start' },
@@ -649,10 +654,10 @@
   // ---------- Saralanganlar ----------
   route(/^\/wishlist$/, async () => {
     setTab('wishlist'); backButton(false); $('#top').classList.add('hidden');
-    view.replaceChildren(el('div', { class: 'spinner' }));
+    show(el('div', { class: 'spinner' }));
     const { products } = await api('/wishlist');
     S.wish = new Set(products.map((p) => p.id));
-    view.replaceChildren(
+    show(
       el('div', { class: 'kicker' }, t('wishlist_k')),
       el('div', { class: 'page-title' }, t('wishlist')),
       products.length ? el('div', { class: 'grid' }, ...products.map(productCard))
@@ -723,7 +728,7 @@
     const support = el('div', { class: 'hidden support' },
       el('div', { style: 'font-weight:700;margin-bottom:10px' }, st.support_phone),
       el('a', { class: 'btn', href: 'tel:' + st.support_phone, style: 'text-decoration:none' }, icon('phone'), t('call')));
-    view.replaceChildren(
+    show(
       el('div', { class: 'kicker' }, st.name),
       el('div', { class: 'page-title' }, t('my_profile')),
       el('div', { class: 'box', style: 'text-align:center;padding-top:22px' },
@@ -755,7 +760,7 @@
       save.disabled = false;
     });
     const row = (k, v) => el('div', { class: 'row' }, el('span', {}, k), el('span', { class: 'v' }, v || '—'));
-    view.replaceChildren(
+    show(
       el('div', { class: 'page-title' }, t('profile_info')),
       el('div', { class: 'box', style: 'text-align:center' },
         el('div', { class: 'av-wrap' }, avatarNode(u, 96), el('button', { class: 'av-cam', html: ICON.camera, onclick: pickAvatar })),
@@ -778,11 +783,11 @@
   // ---------- Manzillar ----------
   route(/^\/addresses(\?pick=1)?$/, async (pick) => {
     setTab('profile'); backButton(true); $('#top').classList.add('hidden');
-    view.replaceChildren(el('div', { class: 'spinner' }));
+    show(el('div', { class: 'spinner' }));
     const { addresses } = await api('/addresses');
     await fixAddresses(addresses);
     const pickIt = async (a) => { await api(`/addresses/${a.id}/default`, { method: 'POST' }); store.set('pickedAddress', a.id); go('#/checkout'); };
-    view.replaceChildren(
+    show(
       el('div', { style: 'display:flex;justify-content:space-between;align-items:center' },
         el('div', { class: 'page-title' }, t('my_addresses')),
         el('button', { class: 'btn small', onclick: () => go('#/address/new' + (pick ? '?next=checkout' : '')) }, t('add'))),
@@ -845,7 +850,11 @@
         ymap = new ym.Map(mapBox.firstChild, { center, zoom: 15, controls: ['zoomControl'] }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
         ymap.events.add('actionend', () => reverse(ymap.getCenter()));
         reverse(center);
-      }).catch(() => { mapSearch.parentNode && mapSearch.parentNode.remove(); mapNote.remove(); mapBox.replaceWith(el('div', { class: 'note', style: 'color:var(--danger)' }, t('map_fail'))); });
+      }).catch((err) => {
+        mapSearch.parentNode && mapSearch.parentNode.remove(); mapNote.remove();
+        mapBox.replaceWith(el('div', { class: 'note', style: 'color:var(--danger)' }, t('map_fail'), el('br'), el('small', {}, 'Yandex: ' + String(err && err.message || err).slice(0, 160))));
+        try { fetch('/api/client-log', { method: 'POST', headers: { Authorization: 'tma ' + initData, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'map', msg: String(err && err.message || err).slice(0, 300) }) }); } catch (_) {}
+      });
       mapSearch.addEventListener('keydown', async (e) => {
         if (e.key !== 'Enter' || !window.ymaps || !mapSearch.value.trim()) return;
         e.preventDefault();
@@ -890,7 +899,7 @@
         if (next) { store.set('pickedAddress', address.id); go('#/checkout'); } else go('#/addresses');
       } catch (e) { toast(errText(e.message), true); save.disabled = false; }
     });
-    view.replaceChildren(el('div', { class: 'page-title' }, t('new_address')),
+    show(el('div', { class: 'page-title' }, t('new_address')),
       st.maps_key ? el('div', { class: 'box' },
         el('h3', {}, t('pick_on_map')),
         el('label', { class: 'f', style: 'margin-bottom:10px' }, mapSearch),
@@ -918,10 +927,13 @@
     ymapsPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = `https://api-maps.yandex.ru/2.1/?apikey=${encodeURIComponent(key)}&lang=${LANG === 'ru' ? 'ru_RU' : 'uz_UZ'}&csp=true`;
-      s.onload = () => window.ymaps.ready(() => resolve(window.ymaps));
-      s.onerror = () => { ymapsPromise = null; reject(new Error('MAP')); };
+      s.onload = () => {
+        if (!window.ymaps) { ymapsPromise = null; return reject(new Error('ymaps yuklanmadi')); }
+        window.ymaps.ready(() => resolve(window.ymaps), (err) => { ymapsPromise = null; reject(new Error((err && (err.message || err)) + '')); });
+      };
+      s.onerror = () => { ymapsPromise = null; reject(new Error("api-maps.yandex.ru ga ulanib bo'lmadi")); };
       document.head.append(s);
-      setTimeout(() => reject(new Error('MAP_TIMEOUT')), 15000);
+      setTimeout(() => reject(new Error('Xarita 15 soniyada yuklanmadi')), 15000);
     });
     return ymapsPromise;
   }
@@ -936,13 +948,13 @@
     }
     if (!initData) {
       $('#top').classList.add('hidden'); $('#tabs').classList.add('hidden');
-      view.replaceChildren(el('div', { class: 'gate' }, el('div', {}, el('h2', {}, 'GREEN MARKET'), el('p', {}, t('open_in_tg')))));
+      show(el('div', { class: 'gate' }, el('div', {}, el('h2', {}, 'GREEN MARKET'), el('p', {}, t('open_in_tg')))));
       return;
     }
     try {
       S.boot = await api('/bootstrap');
     } catch (e) {
-      view.replaceChildren(el('div', { class: 'gate' }, el('div', {}, el('h3', {}, t('conn_fail')), el('p', {}, errText(e.message)),
+      show(el('div', { class: 'gate' }, el('div', {}, el('h3', {}, t('conn_fail')), el('p', {}, errText(e.message)),
         el('button', { class: 'btn small', style: 'margin:auto', onclick: () => location.reload() }, t('retry')))));
       return;
     }

@@ -100,6 +100,44 @@ function barcodeVariants(d) {
   return [...new Set(out)];
 }
 
-const view = (r) => ({ code: r.code, name: r.name, barcode: r.bc || null, weight: r.w });
+// MXIK kodi va nomidan do'kon bo'limini aniqlash
+const CAT_NAMES = {
+  fruits: 'Mevalar va sabzavotlar', meat: "Go'sht va parranda", fish: 'Baliq', dairy: 'Sut mahsulotlari',
+  bread: 'Non va pishiriqlar', drinks: 'Ichimliklar', sweets: 'Shirinliklar', grocery: 'Bakaleya',
+  tea: 'Choy va qahva', frozen: 'Muzlatilgan', home: 'Maishiy kimyo', hygiene: 'Gigiyena', snacks: 'Sneklar va semechka',
+};
+function categoryKey(code, name = '') {
+  const c = String(code || '');
+  const n = String(name).toLowerCase();
+  const g = c.slice(0, 3); const cl = c.slice(0, 5);
+  if (/чучвара|пельмен|манти|вареник|музлатилган|замороженн/.test(n)) return 'frozen';
+  if (/музқаймоқ|мороженое|пломбир/.test(n) || cl === '02105') return 'frozen';
+  if (!['017', '018', '019'].includes(g) && /писта|семечк|кунгабоқар уруғи|чипс|сухарик|ёнғоқ|арахис|бодом|кешью|попкорн/.test(n)) return 'snacks';
+  if (g === '002' || g === '016') return 'meat';
+  if (g === '003') return 'fish';
+  if (g === '004') return 'dairy';
+  if (g === '007' || g === '008') return 'fruits';
+  if (cl === '00901' || cl === '00902' || cl === '02101') return 'tea';
+  if (g === '009') return 'grocery';
+  if (g === '012') return /уруғ|писта/.test(n) ? 'snacks' : 'grocery';
+  if (g === '010' || g === '011' || g === '015' || g === '025') return 'grocery';
+  if (g === '017') return cl === '01701' ? 'grocery' : 'sweets';
+  if (g === '018') return 'sweets';
+  if (g === '019') {
+    if (/нон|булка|батон|лаваш|патир|сомса|кулча/.test(n)) return 'bread';
+    if (/печенье|вафл|торт|пирожн|кекс|крекер|рулет|пряник|галет/.test(n)) return 'sweets';
+    if (cl === '01905') return 'bread';
+    return 'grocery';
+  }
+  if (g === '020') return cl === '02008' ? 'snacks' : 'grocery';
+  if (g === '021') return 'grocery';
+  if (g === '022') return 'drinks';
+  if (g === '033') return 'hygiene';
+  if (g === '034') return /совун|мыло|шампун/.test(n) ? 'hygiene' : 'home';
+  if (g === '038') return 'home';
+  return 'grocery';
+}
 
-module.exports = { search, latToCyr, barcodeVariants };
+const view = (r) => ({ code: r.code, name: r.name, barcode: r.bc || null, weight: r.w, cat: categoryKey(r.code, r.name) });
+
+module.exports = { search, latToCyr, barcodeVariants, categoryKey, CAT_NAMES };

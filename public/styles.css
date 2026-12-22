@@ -234,3 +234,10 @@ nav.tabs .cnt{position:absolute;top:8px;left:calc(50% + 6px);background:var(--br
 .wres > div{background:var(--tint);border-radius:14px;padding:12px;text-align:center}
 .wres small{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
 .wres b{font-size:22px;color:var(--brand)}
+/* savatdagi mahsulot: stepper narx ostida butun kenglikda */
+.card .bottom.stack{flex-direction:column;align-items:stretch;gap:8px}
+.card .bottom.stack > div:last-child{width:100%}
+.card .bottom.stack .qtymini{width:100%;justify-content:space-between}
+.card .bottom.stack .qtymini button{width:44px}
+.card .price b{font-size:15px}
+.wpill{max-width:100%}

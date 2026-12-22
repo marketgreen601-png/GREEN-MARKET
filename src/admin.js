@@ -282,6 +282,7 @@ function router() {
   // ---- Kategoriyalar ----
   const catSchema = z.object({
     name: z.string().trim().min(1).max(80),
+    icon: z.string().trim().regex(/^[a-z]{2,20}$/).optional().nullable(),
     subtitle: z.string().trim().max(120).optional().nullable(),
     sort: z.number().int().min(-9999).max(9999).default(0),
     active: z.boolean().default(true),
@@ -340,7 +341,8 @@ function router() {
     const exact = res1.find((x) => !x.similar) || null;
     // karobka kodi bo'lsa — dona kodini saqlaymiz
     const unitCode = exact && exact.barcode ? exact.barcode : (variants.find((v) => v.length === 13) || code);
-    res.json({ product: null, mxik: exact, barcode: unitCode, similar: exact ? [] : res1.filter((x) => x.similar).slice(0, 10) });
+    const catKey = exact ? exact.cat : (res1[0] && res1[0].cat) || null;
+    res.json({ product: null, mxik: exact, barcode: unitCode, similar: exact ? [] : res1.filter((x) => x.similar).slice(0, 10), cat: catKey ? { key: catKey, name: mx.CAT_NAMES[catKey] } : null });
   }));
   // MXIK katalogidan qidirish (nom yoki shtrix-kod)
   r.get('/mxik', wrap(async (req, res) => {

@@ -10,7 +10,8 @@ async function yandex(lat, lng, lang) {
   try {
     const res = await fetch(url, { headers: { Referer: `${config.publicUrl}/` }, signal: AbortSignal.timeout(6000) });
     if (!res.ok) {
-      console.warn(`[geocode] yandex HTTP ${res.status} — kalit HTTP Geokoder uchun yoqilganini tekshiring`);
+      const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200);
+      console.warn(`[geocode] yandex HTTP ${res.status}: ${body}`);
       return null;
     }
     const j = await res.json();
@@ -50,9 +51,29 @@ async function osm(lat, lng, lang) {
   }
 }
 
+async function photon(lat, lng) {
+  try {
+    const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&limit=1`, {
+      headers: { 'User-Agent': `GreenMarketBot/1.0 (${config.publicUrl})` }, signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) { console.warn('[geocode] photon HTTP', res.status); return null; }
+    const j = await res.json();
+    const pr = j?.features?.[0]?.properties;
+    if (!pr) return null;
+    const city = pr.city || pr.town || pr.village || pr.county || pr.state;
+    const street = pr.street || pr.name;
+    const house = pr.housenumber;
+    const parts = [city, pr.district || pr.locality, street && house ? `${street}, ${house}` : street].filter(Boolean);
+    return parts.length ? [...new Set(parts)].join(', ') : null;
+  } catch (e) {
+    console.warn('[geocode] photon error:', e.message);
+    return null;
+  }
+}
+
 let osmBlockedUntil = 0;
 async function reverseGeocode(lat, lng, lang = 'uz') {
-  let text = await yandex(lat, lng, lang);
+  let text = (await yandex(lat, lng, lang)) || (await photon(lat, lng));
   if (!text && Date.now() > osmBlockedUntil) {
     text = await osm(lat, lng, lang);
     if (!text) osmBlockedUntil = Date.now() + 30 * 60_000; // bloklangan bo'lsa, 30 daqiqa urinmaymiz

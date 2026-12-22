@@ -115,3 +115,5 @@ h3.sh .ii{color:var(--brand)}
 .scaninfo .ii{color:var(--brand);margin-top:2px}
 .scaninfo.warn{background:#fff4d6;color:#6b4b00}
 .scaninfo.warn .ii{color:#b07800}
+
+.chips2 button.auto{border-style:dashed;border-width:2px}

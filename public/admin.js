@@ -47,6 +47,9 @@
     cash: svg('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>', 20),
     store: svg('<path d="M3 9 4.5 4h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>', 20),
     card: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', 20),
+    scan: svg('<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/>'),
+    scanL: svg('<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/>', 28),
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 26),
     lock: svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 48),
   };
   const ico = (name, extra = '') => { const n = document.createElement('span'); n.className = 'ii ' + extra; n.innerHTML = IC[name]; return n; };
@@ -106,6 +109,105 @@
       });
       document.body.append(f); f.click();
     });
+  }
+
+  // ---------- Shtrix-kod skaneri (kamera) ----------
+  let zxingP = null;
+  function loadZxing() {
+    if (window.ZXing) return Promise.resolve(window.ZXing);
+    if (zxingP) return zxingP;
+    zxingP = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = '/vendor/zxing.min.js?v=0213';
+      sc.onload = () => resolve(window.ZXing);
+      sc.onerror = () => { zxingP = null; reject(new Error('ZXING')); };
+      document.head.append(sc);
+    });
+    return zxingP;
+  }
+
+  function scanBarcode() {
+    return new Promise((resolve) => {
+      const video = el('video', { playsinline: true, muted: true, autoplay: true });
+      video.muted = true; video.setAttribute('playsinline', '');
+      const hint = el('div', { class: 'scan-hint' }, 'Shtrix-kodni ramka ichiga tuting');
+      let stream = null; let reader = null; let stopped = false; let raf = 0;
+      const finish = (val) => {
+        if (stopped) return; stopped = true;
+        cancelAnimationFrame(raf);
+        try { reader && reader.reset(); } catch (_) {}
+        try { stream && stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+        wrap.remove();
+        if (val) { try { TG.HapticFeedback.notificationOccurred('success'); } catch (_) {} }
+        resolve(val || null);
+      };
+      const manual = () => {
+        const v = (window.prompt('Shtrix-kodni kiriting:') || '').replace(/\s/g, '');
+        if (v) finish(v);
+      };
+      const wrap = el('div', { class: 'scan' },
+        video,
+        el('div', { class: 'scan-frame' }, el('i')),
+        el('button', { class: 'scan-x', onclick: () => finish(null), 'aria-label': 'Yopish' }, ico('x')),
+        el('div', { class: 'scan-bottom' }, hint, el('button', { class: 'btn outline', style: 'background:#fff', onclick: manual }, "Qo'lda kiritish")));
+      document.body.append(wrap);
+
+      (async () => {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        } catch (e) {
+          hint.textContent = "Kameraga ruxsat berilmadi. Telegram sozlamalarida kameraga ruxsat bering yoki kodni qo'lda kiriting.";
+          return;
+        }
+        if (stopped) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+        const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
+        let native = null;
+        try { if ('BarcodeDetector' in window) native = new window.BarcodeDetector({ formats }); } catch (_) { native = null; }
+        if (native) {
+          video.srcObject = stream;
+          try { await video.play(); } catch (_) {}
+          const tick = async () => {
+            if (stopped) return;
+            try { const codes = await native.detect(video); if (codes && codes[0] && codes[0].rawValue) return finish(codes[0].rawValue); } catch (_) {}
+            raf = requestAnimationFrame(tick);
+          };
+          tick();
+          return;
+        }
+        try {
+          const ZX = await loadZxing();
+          const hints = new Map();
+          hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [ZX.BarcodeFormat.EAN_13, ZX.BarcodeFormat.EAN_8, ZX.BarcodeFormat.UPC_A, ZX.BarcodeFormat.UPC_E, ZX.BarcodeFormat.CODE_128, ZX.BarcodeFormat.CODE_39]);
+          hints.set(ZX.DecodeHintType.TRY_HARDER, true);
+          reader = new ZX.BrowserMultiFormatReader(hints, 250);
+          reader.decodeFromStream(stream, video, (result) => { if (result) finish(result.getText()); });
+        } catch (e) {
+          hint.textContent = "Skanerni yuklab bo'lmadi. Kodni qo'lda kiriting.";
+        }
+      })();
+    });
+  }
+
+  // MXIK nomidan mijozga ko'rinadigan qisqa nom: "Ichimliklar: COCA-COLA, 1,5 л" → "COCA-COLA, 1,5 л"
+  function prettyName(full) {
+    const i = full.indexOf(':');
+    let n = i > 0 && full.length - i > 5 ? full.slice(i + 1).trim() : full;
+    n = n.charAt(0).toUpperCase() + n.slice(1);
+    return n.slice(0, 200);
+  }
+
+  async function scanAdd() {
+    const code = await scanBarcode();
+    if (!code) return;
+    try {
+      const r = await api('/barcode/' + encodeURIComponent(code));
+      if (r.product) { toast("Bu mahsulot do'koningizda bor — ochildi"); return sub('product', r.product); }
+      const m = r.mxik;
+      sub('product', {
+        active: true, vat_percent: 12, stock: null, price: null, category_id: null, barcode: code,
+        unit: 'pcs', step: 1, ikpu_code: m ? m.code : null, name: m ? prettyName(m.name) : '', _scan: { code, mxik: m },
+      });
+    } catch (e) { toast(errText(e.message), true); }
   }
 
   // ---------- MXIK qidiruvi ----------
@@ -175,6 +277,7 @@
         el('div', { class: 'kpis' },
           el('div', { class: 'kpi green' }, el('small', {}, 'Bugungi savdo'), el('b', {}, fmt(s.today_revenue))),
           el('div', { class: 'kpi' }, el('small', {}, 'Bugungi buyurtmalar'), el('b', {}, s.today_orders))),
+        el('button', { class: 'scanbig', onclick: scanAdd }, ico('scanL'), el('div', {}, el('b', {}, 'Shtrix-kod bilan qo\'shish'), el('small', {}, 'Kamerani mahsulotga tuting — nomi va MXIK o\'zi to\'ladi'))),
         el('div', { class: 'tiles' },
           el('button', { class: 'tile', onclick: () => sub('product', null) }, el('div', { class: 'ti' }, ico('plus')), el('b', {}, "Mahsulot qo'shish"), el('small', {}, 'Rasm, nom, narx')),
           el('button', { class: 'tile', onclick: () => open('orders') }, el('div', { class: 'ti' }, ico('orders')), el('b', {}, 'Buyurtmalar', fresh ? el('span', { class: 'cnt' }, fresh) : null), el('small', {}, `${act.orders.length} ta faol`)),
@@ -223,7 +326,8 @@
       const search = el('input', { value: state.q, placeholder: 'Nomi yoki shtrix-kod…', type: 'search', enterkeyhint: 'search' });
       let tmr; search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => PAGES.products({ ...state, q: search.value.trim() }), 400); });
       view.replaceChildren(
-        el('label', { class: 'srch' }, ico('search', 'mut'), search),
+        el('div', { style: 'display:flex;gap:8px' }, el('label', { class: 'srch', style: 'flex:1' }, ico('search', 'mut'), search),
+          el('button', { class: 'scanbtn', onclick: scanAdd, 'aria-label': 'Skanerlash' }, ico('scan'))),
         cats.length ? el('div', { class: 'chips2', style: 'margin-bottom:12px' },
           el('button', { class: !state.cat ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: null }) }, 'Hammasi'),
           ...cats.map((c) => el('button', { class: state.cat === c.id ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: c.id }) }, c.name))) : null,
@@ -278,7 +382,7 @@
       const desc = el('textarea', { rows: 3, maxlength: 2000 }); desc.value = p.description || '';
       const barcode = inp(p.barcode, { maxlength: 32, inputmode: 'numeric' });
       const ikpu = inp(p.ikpu_code, { maxlength: 17, inputmode: 'numeric', placeholder: '17 ta raqam' });
-      const ikpuName = el('div', { class: 'note', style: 'margin:-6px 0 10px' });
+      const ikpuName = el('div', { class: 'note', style: 'margin:-6px 0 10px' }, p._scan && p._scan.mxik ? p._scan.mxik.name : '');
       const findBtn = el('button', { type: 'button', class: 'btn outline', style: 'margin-bottom:12px' }, ico('search'), 'MXIK kodini katalogdan topish');
       findBtn.addEventListener('click', () => mxikSheet(barcode.value.trim() || name.value.trim(), (r) => {
         ikpu.value = r.code; ikpuName.textContent = r.name; toast('MXIK qo\'yildi');
@@ -312,7 +416,16 @@
         } catch (e) { toast(errText(e.message), true); save.disabled = false; }
       });
       const fld = (label, input) => el('label', { class: 'fld' }, el('span', {}, label), input);
+      const scanInfo = p._scan ? el('div', { class: 'scaninfo' + (p._scan.mxik ? '' : ' warn') },
+        ico(p._scan.mxik ? 'check' : 'alert'),
+        el('div', {}, el('b', {}, p._scan.mxik ? 'Katalogdan topildi' : 'Katalogda topilmadi'),
+          el('div', {}, p._scan.mxik ? `Shtrix-kod ${p._scan.code} · MXIK ${p._scan.mxik.code}. Narxi, soni va rasmini kiriting.` : `Shtrix-kod ${p._scan.code}. Nomini yozing va MXIK'ni qidiruvdan tanlang.`))) : null;
+      const scanField = el('button', { type: 'button', class: 'scanbtn', 'aria-label': 'Skanerlash', onclick: async () => {
+        const c = await scanBarcode(); if (!c) return;
+        barcode.value = c; barcode.dispatchEvent(new Event('change'));
+      } }, ico('scan'));
       view.replaceChildren(
+        scanInfo,
         photo,
         fld('Nomi', name),
         el('div', { class: 'fld' }, el('span', {}, "Qanday sotiladi"), unitBox),
@@ -324,7 +437,7 @@
           el('div', { style: 'margin-top:12px' },
             findBtn, fld('MXIK (ИКПУ) kodi', ikpu), ikpuName, fld('Qadoq kodi', pack),
             el('div', { class: 'two' }, fld('QQS %', vat), fld("O'lchov birligi", units)),
-            fld('Shtrix-kod', barcode), fld('Tavsif', desc),
+            el('div', { class: 'fld' }, el('span', {}, 'Shtrix-kod'), el('div', { style: 'display:flex;gap:8px' }, barcode, scanField)), fld('Tavsif', desc),
             el('div', { class: 'note' }, 'MXIK va qadoq kodini tasnif.soliq.uz saytidan oling. Payme orqali sotish uchun kerak.'))),
         p.id ? el('button', { class: 'danger-link', onclick: () => ask("Mahsulot sotuvdan olinsinmi?", async () => { await api('/products/' + p.id, { method: 'DELETE' }); toast('Sotuvdan olindi'); back(); }) }, ico('trash'), 'Sotuvdan olish') : null,
         el('div', { class: 'savebar' }, save));

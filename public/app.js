@@ -904,6 +904,8 @@
       note: el('input', { maxlength: 300, placeholder: t('landmark_ph') }),
     };
     const apt = el('input', { maxlength: 10, inputmode: 'numeric' });
+    const houseIn = el('input', { maxlength: 12, placeholder: '76' });
+    houseIn.addEventListener('input', () => houseIn.classList.remove('need'));
     const entrance = el('input', { maxlength: 5, inputmode: 'numeric' });
     const floor = el('input', { maxlength: 5, inputmode: 'numeric' });
     const geoInfo = el('div', { class: 'note' });
@@ -931,7 +933,7 @@
         // do'kon, kafe, dorixona va h.k. bo'lsa — uning nomi ham
         const place = j.name && ['shop', 'amenity', 'office', 'tourism', 'leisure', 'craft', 'healthcare'].includes(j.category) ? j.name : null;
         const text = [place, ...new Set(parts)].filter(Boolean).join(', ');
-        return text ? { text, place } : null;
+        return text ? { text, place, city, street: street || null, house: house || null } : null;
       } catch (_) { return null; }
     }
     async function serverReverse(la, lo) {
@@ -940,50 +942,66 @@
         return address || null;
       } catch (_) { return null; }
     }
-    // Yandex: eng yaqin UYni topadi (kind=house) — belgi aynan bino ustiga "yopishadi"
-    async function yHouse(coords, radius) {
+    // Yandex javobidan shahar, ko'cha va uy raqamini ajratib olish
+    function yParts(g) {
+      const md = (g.properties.get('metaDataProperty') || {}).GeocoderMetaData || {};
+      const comps = (md.Address && md.Address.Components) || [];
+      const pick = (k) => { const c = comps.filter((x) => x.kind === k); return c.length ? c[c.length - 1].name : null; };
+      return {
+        kind: md.kind || null,
+        city: pick('locality') || pick('area') || pick('province'),
+        street: pick('street') || pick('district'),
+        house: pick('house'),
+        name: g.properties.get('name') || '',
+      };
+    }
+    // Yandex: atrofdagi obyektlardan uy raqami borini, eng yaqinini tanlaydi
+    async function yandexAddr(coords, radius) {
       if (!window.ymaps || !window.ymaps.geocode) return null;
-      try {
-        const res = await window.ymaps.geocode(coords, { kind: 'house', results: 1 });
-        const g = res.geoObjects.get(0);
-        if (!g) return null;
-        const c = g.geometry.getCoordinates();
-        const d = window.ymaps.coordSystem.geo.getDistance(coords, c);
-        if (radius != null && d > radius) return null;
-        const loc = (g.getLocalities && g.getLocalities()[0]) || '';
-        return { coords: c, dist: d, text: [...new Set([loc, g.properties.get('name') || ''].filter(Boolean))].join(', ') };
-      } catch (_) { return null; }
+      const dist = (c) => window.ymaps.coordSystem.geo.getDistance(coords, c);
+      const all = [];
+      const add = (res) => { if (!res) return; res.geoObjects.each((g) => all.push({ g, p: yParts(g), c: g.geometry.getCoordinates() })); };
+      const [h, any] = await Promise.all([
+        window.ymaps.geocode(coords, { kind: 'house', results: 5 }).catch(() => null),
+        window.ymaps.geocode(coords, { results: 5 }).catch(() => null),
+      ]);
+      add(h); add(any);
+      if (!all.length) return { none: true };
+      all.forEach((x) => { x.d = dist(x.c); });
+      const houses = all.filter((x) => x.p.house).sort((a, b) => a.d - b.d);
+      const best = houses.find((x) => radius == null || x.d <= radius);
+      const top = best || all.sort((a, b) => a.d - b.d)[0];
+      return { ...top.p, coords: top.c, d: top.d, hasHouse: !!best, n: all.length, nh: houses.length };
     }
     async function reverse(coords, opts = {}) {
       lat = coords[0]; lng = coords[1];
       const my = ++geoSeq;
       mapNote.textContent = t('finding');
-      let text = null;
       const osmP = osmReverse(coords[0], coords[1]); // parallel
-      try {
-        if (window.ymaps && window.ymaps.geocode) {
-          const h = await yHouse(coords, opts.snap ? null : 60);
-          if (h) {
-            text = h.text;
-            if (opts.snap && h.dist <= opts.snap) { lat = h.coords[0]; lng = h.coords[1]; if (ymap) ymap.setCenter(h.coords, 18, { duration: 250 }); geoSeq++; }
-          } else {
-            const res = await window.ymaps.geocode(coords, { results: 1 });
-            const g = res.geoObjects.get(0);
-            if (g) {
-              const loc = (g.getLocalities && g.getLocalities()[0]) || '';
-              text = [...new Set([loc, g.properties.get('name') || ''].filter(Boolean))].join(', ');
-            }
-          }
-        }
-      } catch (_) { /* Yandex ishlamasa — zaxira */ }
+      let y = null;
+      try { y = await yandexAddr(coords, opts.snap || 60); } catch (_) { y = null; }
       const osm = await osmP;
-      if (osm && osm.place && text) text = `${osm.place}, ${text}`;
-      if (!text && osm) text = osm.text;
-      if (!text) text = await serverReverse(coords[0], coords[1]);
       if (my !== geoSeq && !opts.snap) return;
-      if (text) f.address.value = text.slice(0, 250);
-      mapNote.textContent = t('map_hint');
-      return text;
+      // belgini uy ustiga yopishtirish (faqat "aniqlash" tugmasida)
+      if (opts.snap && y && y.hasHouse && y.d <= opts.snap) {
+        lat = y.coords[0]; lng = y.coords[1];
+        if (ymap) { ymap.setCenter(y.coords, 18, { duration: 250 }); geoSeq++; }
+      }
+      const city = (y && y.city) || (osm && osm.city) || '';
+      let street = (y && y.street) || (osm && osm.street) || '';
+      let house = (y && y.hasHouse && y.house) || (osm && osm.house) || '';
+      if (!street && y && !y.none && y.name && y.name !== city) street = y.name.replace(/,\s*[\w\/-]+$/, '');
+      const place = osm && osm.place;
+      const text = [place, city, street].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+      if (text) f.address.value = text.slice(0, 240);
+      houseIn.value = house || '';
+      houseIn.classList.toggle('need', !house);
+      mapNote.textContent = house ? t('map_hint') : t('house_missing');
+      // tashxis uchun (koordinatasiz): Yandex nima qaytardi
+      if (opts.snap) {
+        try { fetch('/api/client-log', { method: 'POST', headers: { Authorization: 'tma ' + initData, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'geo', msg: `y:${y ? (y.none ? 'none' : `${y.n}obj/${y.nh}house kind=${y.kind} street=${!!y.street}`) : 'err'} osm:${osm ? `street=${!!osm.street} house=${!!osm.house}` : 'none'} house=${!!house}` }) }); } catch (_) {}
+      }
+      return [text, house].filter(Boolean).join(', ');
     }
     function panTo(la, lo, opts) {
       if (ymap) ymap.setCenter([la, lo], 18, { duration: 300 });
@@ -1065,7 +1083,8 @@
           entrance.value.trim() && `${entrance.value.trim()}-${t('entrance_s')}`,
           floor.value.trim() && `${floor.value.trim()}-${t('floor_s')}`,
         ].filter(Boolean).join(', ');
-        const fullAddress = [f.address.value.trim(), extra].filter(Boolean).join(', ').slice(0, 300);
+        const hv = houseIn.value.trim();
+        const fullAddress = [f.address.value.trim(), hv || null, extra].filter(Boolean).join(', ').slice(0, 300);
         const { address } = await api('/addresses', { method: 'POST', body: { name: f.name.value.trim() || t('me'), phone, address: fullAddress, note: f.note.value.trim() || null, lat, lng } });
         S.boot.user.phone = phone;
         toast(t('address_saved'));
@@ -1079,7 +1098,8 @@
         mapBox, mapNote, el('div', { style: 'margin-top:10px' }, geoBtn), geoInfo) : null,
       el('div', { class: 'box' },
         el('label', { class: 'f' }, el('span', {}, t('address')), f.address),
-        el('div', { class: 'three' },
+        el('div', { class: 'four' },
+          el('label', { class: 'f' }, el('span', {}, t('house')), houseIn),
           el('label', { class: 'f' }, el('span', {}, t('apt')), apt),
           el('label', { class: 'f' }, el('span', {}, t('entrance')), entrance),
           el('label', { class: 'f' }, el('span', {}, t('floor')), floor)),

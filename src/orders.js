@@ -191,13 +191,26 @@ async function notifyOrder(orderId, { toUser = true, toAdmins = true } = {}) {
       }
     }
     if (toAdmins) {
+      const a = o.address || {};
+      const hasGeo = Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lng)) && a.lat != null && a.lng != null;
       for (const id of config.adminIds) {
-        await tg(config.adminBotToken, 'sendMessage', {
+        const m = await tg(config.adminBotToken, 'sendMessage', {
           chat_id: id,
           text: orderText(o, true),
           parse_mode: 'HTML',
           reply_markup: adminKeyboard(o),
         });
+        // xarita: Telegram'da bosilsa Yandex/Google xaritada ochiladi
+        if (hasGeo) {
+          await tg(config.adminBotToken, 'sendVenue', {
+            chat_id: id,
+            latitude: Number(a.lat),
+            longitude: Number(a.lng),
+            title: `#${o.number} — ${String(a.name || 'Mijoz').slice(0, 60)}`,
+            address: String(a.address || '').slice(0, 250) || `${a.lat}, ${a.lng}`,
+            ...(m && m.message_id ? { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } } : {}),
+          });
+        }
       }
     }
   } catch (e) {

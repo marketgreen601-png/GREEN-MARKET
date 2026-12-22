@@ -254,6 +254,11 @@ function router() {
   const json = express.json({ limit: '64kb' });
 
   r.get('/me', (req, res) => res.json({ id: req.admin }));
+  r.post('/client-log', json, (req, res) => {
+    const b = z.object({ kind: z.string().max(20), msg: z.string().max(300) }).safeParse(req.body);
+    if (b.success) console.warn(`[admin:${b.data.kind}] ${b.data.msg.replace(/[\r\n]/g, ' ')}`);
+    res.json({ ok: true });
+  });
 
   r.get('/stats', wrap(async (_req, res) => {
     const today = new Date(); today.setHours(0, 0, 0, 0);

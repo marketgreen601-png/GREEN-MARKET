@@ -159,6 +159,33 @@
     return n.slice(0, 200);
   }
 
+  // tasnif.soliq.uz ga to'g'ridan-to'g'ri telefondan so'rov (server xorijda — sayt unga javob bermaydi)
+  async function tasnifByBarcode(codes) {
+    for (const gtin of codes) {
+      try {
+        const r = await fetch(`https://tasnif.soliq.uz/api/cls-api/mxik/search/by-params?gtin=${encodeURIComponent(gtin)}&page=0&size=5&lang=uz`, { signal: AbortSignal.timeout(7000) });
+        if (!r.ok) { logA('tasnif', 'HTTP ' + r.status); continue; }
+        const j = await r.json();
+        const it = ((j.data && j.data.content) || []).find((x) => /^\d{17}$/.test(String(x.mxikCode)));
+        logA('tasnif', it ? 'found' : 'empty');
+        if (it) {
+          const pk = (it.packages || []).find((x) => x && x.code != null);
+          return { code: String(it.mxikCode), name: String(it.mxikName || ''), barcode: it.internationalCode || gtin, package: pk ? { code: String(pk.code) } : null, source: 'tasnif' };
+        }
+      } catch (e) { logA('tasnif', 'err ' + (e && e.message)); return null; }
+    }
+    return null;
+  }
+  function logA(kind, msg) { try { apiRaw('/client-log', { method: 'POST', body: { kind, msg: String(msg).slice(0, 280) } }).catch(() => {}); } catch (_) {} }
+  const gtinVariants = (c) => {
+    const v = new Set([c]);
+    if (/^\d{14}$/.test(c) && c[0] !== '0') v.add(c.slice(1, 13) + ean13Check(c.slice(1, 13)));
+    if (/^0\d{13}$/.test(c)) v.add(c.slice(1));
+    if (/^\d{12}$/.test(c)) v.add('0' + c);
+    return [...v].filter((x) => /^\d{8,14}$/.test(x));
+  };
+  const ean13Check = (d12) => { let s = 0; for (let i = 0; i < 12; i++) s += Number(d12[i]) * (i % 2 ? 3 : 1); return String((10 - (s % 10)) % 10); };
+
   async function scanAdd() {
     const code = await scanBarcode();
     if (!code) return;
@@ -170,7 +197,12 @@
       const r = await lookup;
       if (!document.querySelector('.scaninfo .spinner')) return; // foydalanuvchi formadan chiqib ketgan
       if (r.product) { toast("Bu mahsulot do'koningizda bor — ochildi"); return PAGES.product(r.product); }
-      const m = r.mxik;
+      let m = r.mxik;
+      if (!m && /^\d{8,14}$/.test(code)) {
+        m = await tasnifByBarcode(gtinVariants(code));
+        if (m) { r.barcode = r.barcode || m.barcode; r.similar = []; }
+        if (!document.querySelector('.scaninfo .spinner')) return;
+      }
       // foydalanuvchi bu orada nom yozib qo'ygan bo'lsa — uni saqlab qolamiz
       const typed = document.querySelector('.fld input[maxlength="200"]');
       PAGES.product({

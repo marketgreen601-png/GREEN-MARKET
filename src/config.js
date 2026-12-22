@@ -32,6 +32,7 @@ const config = {
   storeName: env('STORE_NAME', 'GREEN MARKET'),
   // Yandex Maps JS API kaliti brauzerda ochiq bo'ladi — kabinetda domen bo'yicha cheklang
   yandexMapsKey: env('YANDEX_MAPS_KEY'),
+  yandexGeocoderKey: env('YANDEX_GEOCODER_KEY'),
   yandexDeliveryToken: env('YANDEX_DELIVERY_TOKEN'),
   yandexTaxiClid: env('YANDEX_TAXI_CLID'),
   yandexTaxiKey: env('YANDEX_TAXI_APIKEY'),

@@ -5,8 +5,10 @@ const { config } = require('./config');
 
 let yandexBadUntil = 0;
 async function yandex(lat, lng, lang) {
-  if (!config.yandexMapsKey || Date.now() < yandexBadUntil) return null;
-  const url = `https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(config.yandexMapsKey)}`
+  // alohida "API Геокодера" kaliti bo'lsa — o'sha, bo'lmasa xarita kaliti
+  const key = config.yandexGeocoderKey || config.yandexMapsKey;
+  if (!key || Date.now() < yandexBadUntil) return null;
+  const url = `https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(key)}`
     + `&geocode=${lng},${lat}&format=json&results=1&lang=${lang === 'ru' ? 'ru_RU' : 'uz_UZ'}`;
   try {
     const res = await fetch(url, { headers: { Referer: `${config.publicUrl}/` }, signal: AbortSignal.timeout(6000) });

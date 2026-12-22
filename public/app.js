@@ -297,8 +297,8 @@
         p.description ? el('p', { style: 'color:var(--muted);line-height:1.5;margin:0 0 12px' }, p.description) : null,
         el('div', { class: 'row' }, el('span', {}, p.unit === 'kg' ? t('price_kg') : t('price')), el('b', { style: 'font-size:20px' }, fmt(p.price))),
         el('div', { class: 'row', style: 'margin-bottom:16px' }, el('span', {}, t('in_stock')), el('span', { class: 'v' }, p.stock > 0 ? qtyLabel(p, p.stock) : t('none'))),
-        btn,
-        p.image_credit ? el('div', { style: 'font-size:11px;color:var(--muted);text-align:center;margin-top:10px' }, '📷 ' + p.image_credit) : null)));
+        btn
+      )));
     document.body.append(bg);
   }
 

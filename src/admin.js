@@ -326,7 +326,7 @@ function router() {
     ikpu_code: z.string().trim().regex(/^\d{17}$/, 'MXIK 17 raqam').optional().nullable().or(z.literal('')),
     package_code: z.string().trim().max(32).optional().nullable(),
     units: z.number().int().min(0).max(99999999).optional().nullable(),
-    vat_percent: z.number().int().min(0).max(100).default(12),
+    vat_percent: z.number().int().min(0).max(100).default(0), // YaTT — QQS to'lovchisi emas
     active: z.boolean().default(true),
     sort: z.number().int().min(-9999).max(9999).default(0),
   });

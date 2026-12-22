@@ -163,7 +163,7 @@
     const code = await scanBarcode();
     if (!code) return;
     // forma darhol ochiladi, katalog ma'lumoti kelgach to'ldiriladi
-    const base = { active: true, vat_percent: 12, stock: null, price: null, category_id: null, barcode: code, unit: 'pcs', step: 1, ikpu_code: null, name: '', _scan: { code, pending: true, mxik: null, similar: [] } };
+    const base = { active: true, vat_percent: 0, stock: null, price: null, category_id: null, barcode: code, unit: 'pcs', step: 1, ikpu_code: null, name: '', _scan: { code, pending: true, mxik: null, similar: [] } };
     const lookup = api('/barcode/' + encodeURIComponent(code));
     sub('product', base);
     try {
@@ -319,7 +319,7 @@
     async product(p) {
       setTitle(p && p.id ? 'Tahrirlash' : 'Yangi mahsulot');
       if (!cats.length) { try { await loadCats(); } catch (_) { /* turkumsiz ham ochiladi */ } }
-      p = p ? { ...p } : { active: true, vat_percent: 12, stock: null, price: null, category_id: null };
+      p = p ? { ...p } : { active: true, vat_percent: 0, stock: null, price: null, category_id: null };
       const photo = el('button', { class: 'photo', type: 'button' });
       const paintPhoto = () => photo.replaceChildren(p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('div', { style: 'text-align:center;display:grid;justify-items:center;gap:6px' }, ico('camera'), 'Rasm qo\'shish'));
       paintPhoto();
@@ -381,7 +381,6 @@
         } catch (_) { /* ignore */ }
       });
       const pack = inp(p.package_code, { maxlength: 32 });
-      const vat = inp(p.vat_percent ?? 12, { inputmode: 'numeric' });
       const units = inp(p.units, { inputmode: 'numeric' });
 
       const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
@@ -389,7 +388,7 @@
         const body = {
           name: name.value.trim(), price: num(price.value), stock: dnum(stock.value) ?? 0, unit: p.unit, step: p.step, category_id: p.category_id || null,
           image_url: p.image_url || null, active: active.checked, description: desc.value.trim() || null, barcode: barcode.value.trim() || null,
-          ikpu_code: ikpu.value.trim() || null, package_code: pack.value.trim() || null, vat_percent: num(vat.value) ?? 12, units: num(units.value), sort: p.sort || 0,
+          ikpu_code: ikpu.value.trim() || null, package_code: pack.value.trim() || null, vat_percent: 0, units: num(units.value), sort: p.sort || 0,
         };
         if (!body.name) return toast('Nomini yozing', true);
         if (!body.price) return toast('Narxini yozing', true);
@@ -430,7 +429,7 @@
         el('details', { class: 'more' }, el('summary', {}, "Qo'shimcha (soliq cheki uchun)"),
           el('div', { style: 'margin-top:12px' },
             findBtn, fld('MXIK (ИКПУ) kodi', ikpu), ikpuName, fld('Qadoq kodi', pack),
-            el('div', { class: 'two' }, fld('QQS %', vat), fld("O'lchov birligi", units)),
+            fld("O'lchov birligi", units),
             el('div', { class: 'fld' }, el('span', {}, 'Shtrix-kod'), el('div', { style: 'display:flex;gap:8px' }, barcode, scanField)), fld('Tavsif', desc),
             el('div', { class: 'note' }, 'MXIK va qadoq kodini tasnif.soliq.uz saytidan oling. Payme orqali sotish uchun kerak.'))),
         p.id ? el('button', { class: 'danger-link', onclick: () => ask("Mahsulot sotuvdan olinsinmi?", async () => { await api('/products/' + p.id, { method: 'DELETE' }); toast('Sotuvdan olindi'); back(); }) }, ico('trash'), 'Sotuvdan olish') : null,

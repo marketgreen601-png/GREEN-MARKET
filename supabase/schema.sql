@@ -53,7 +53,7 @@ create table public.products (
   ikpu_code text,                                       -- MXIK (ИКПУ)
   package_code text,
   units int,
-  vat_percent int not null default 12 check (vat_percent between 0 and 100),
+  vat_percent int not null default 0 check (vat_percent between 0 and 100),
   active boolean not null default true,
   sort int not null default 0,
   created_at timestamptz not null default now(),
@@ -143,7 +143,7 @@ create table public.order_items (
   ikpu_code text,
   package_code text,
   units int,
-  vat_percent int not null default 12
+  vat_percent int not null default 0
 );
 create index order_items_order_idx on public.order_items(order_id);
 

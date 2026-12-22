@@ -320,10 +320,15 @@ function router() {
   // Shtrix-kod skaner qilinganda: avval do'kondagi mahsulot, bo'lmasa MXIK katalogi
   r.get('/barcode/:code', wrap(async (req, res) => {
     const code = z.string().regex(/^[0-9A-Za-z-]{4,32}$/).parse(req.params.code);
-    const existing = must(await db().from('products').select('*').eq('barcode', code).order('active', { ascending: false }).limit(1));
+    const mx = require('./mxik');
+    const variants = mx.barcodeVariants(code);
+    const existing = must(await db().from('products').select('*').in('barcode', variants).order('active', { ascending: false }).limit(1));
     if (existing.length) return res.json({ product: existing[0] });
-    const hit = require('./mxik').search(code, 1).find((x) => x.barcode === code) || null;
-    res.json({ product: null, mxik: hit });
+    const res1 = mx.search(code, 25);
+    const exact = res1.find((x) => !x.similar) || null;
+    // karobka kodi bo'lsa — dona kodini saqlaymiz
+    const unitCode = exact && exact.barcode ? exact.barcode : (variants.find((v) => v.length === 13) || code);
+    res.json({ product: null, mxik: exact, barcode: unitCode, similar: exact ? [] : res1.filter((x) => x.similar).slice(0, 10) });
   }));
   // MXIK katalogidan qidirish (nom yoki shtrix-kod)
   r.get('/mxik', wrap(async (req, res) => {

@@ -44,9 +44,24 @@ function search(q, limit = 25) {
   if (!q) return [];
   const digits = q.replace(/\s/g, '');
   if (/^\d{8,14}$/.test(digits)) {
-    const hit = byBarcode.get(digits);
-    if (hit) return [view(hit)];
-    if (digits.length >= 8) return rows.filter((r) => r.code.startsWith(digits)).slice(0, limit).map(view);
+    const variants = barcodeVariants(digits);
+    for (const v of variants) { const hit = byBarcode.get(v); if (hit) return [view(hit)]; }
+    // MXIK kodining boshi bilan qidirish
+    const byCode = rows.filter((r) => r.code.startsWith(digits)).slice(0, limit);
+    if (byCode.length) return byCode.map(view);
+    // aniq topilmadi — shu ishlab chiqaruvchining (shtrix-kod boshi bir xil) mahsulotlari
+    const base = variants.find((v) => v.length === 13) || variants[0];
+    for (const len of [10, 9, 8, 7]) {
+      if (base.length < len) continue;
+      const pre = base.slice(0, len);
+      const sim = rows.filter((r) => r.bc && r.bc.startsWith(pre));
+      if (sim.length) {
+        const cp = (x) => { let i = 0; while (i < x.length && x[i] === base[i]) i++; return i; };
+        sim.sort((a2, b2) => cp(b2.bc) - cp(a2.bc));
+        return sim.slice(0, limit).map((r) => ({ ...view(r), similar: true }));
+      }
+    }
+    return [];
   }
   if (/^\d{17}$/.test(digits)) return rows.filter((r) => r.code === digits).slice(0, 1).map(view);
 
@@ -71,6 +86,20 @@ function search(q, limit = 25) {
   return out.slice(0, limit).map((x) => view(x.r));
 }
 
+// EAN-13 nazorat raqami
+function eanCheck(d12) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(d12[i]) * (i % 2 ? 3 : 1);
+  return String((10 - (sum % 10)) % 10);
+}
+// 14 xonali karobka (GTIN-14) kodidan dona kodi, UPC-A (12) dan EAN-13
+function barcodeVariants(d) {
+  const out = [d];
+  if (d.length === 14) { out.push(d.slice(1, 13) + eanCheck(d.slice(1, 13))); out.push(d.slice(1)); }
+  if (d.length === 12) out.push('0' + d);
+  return [...new Set(out)];
+}
+
 const view = (r) => ({ code: r.code, name: r.name, barcode: r.bc || null, weight: r.w });
 
-module.exports = { search, latToCyr };
+module.exports = { search, latToCyr, barcodeVariants };

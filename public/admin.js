@@ -250,8 +250,8 @@
       if (r.product) { toast("Bu mahsulot do'koningizda bor — ochildi"); return sub('product', r.product); }
       const m = r.mxik;
       sub('product', {
-        active: true, vat_percent: 12, stock: null, price: null, category_id: null, barcode: code,
-        unit: 'pcs', step: 1, ikpu_code: m ? m.code : null, name: m ? prettyName(m.name) : '', _scan: { code, mxik: m },
+        active: true, vat_percent: 12, stock: null, price: null, category_id: null, barcode: r.barcode || code,
+        unit: 'pcs', step: 1, ikpu_code: m ? m.code : null, name: m ? prettyName(m.name) : '', _scan: { code: r.barcode || code, mxik: m, similar: r.similar || [] },
       });
     } catch (e) { toast(errText(e.message), true); }
   }
@@ -270,7 +270,8 @@
       try {
         const { results } = await api('/mxik?q=' + encodeURIComponent(text));
         if (my !== seq) return;
-        list.replaceChildren(...(results.length ? results.map((r) => el('button', { class: 'mxr', onclick: () => { bg.remove(); onPick(r); } },
+        const head = results.length && results[0].similar ? [el('div', { class: 'scaninfo warn', style: 'margin:0 0 6px' }, el('div', {}, el('b', {}, 'Aniq shtrix-kod topilmadi'), "Quyida shu ishlab chiqaruvchining mahsulotlari. Eng mosini tanlang — odatda turi bir xil bo'lsa, MXIK ham bir xil."))] : [];
+        list.replaceChildren(...head, ...(results.length ? results.map((r) => el('button', { class: 'mxr', onclick: () => { bg.remove(); onPick(r); } },
           el('b', {}, r.name), el('span', {}, r.code + (r.barcode ? ' · ' + r.barcode : '') + (r.weight ? ' · kg' : '')))) : [el('div', { class: 'note' }, "Topilmadi. Boshqa so'z bilan yozib ko'ring.")]));
       } catch (e) { list.replaceChildren(el('div', { class: 'note' }, errText(e.message))); }
     };
@@ -465,7 +466,10 @@
       const scanInfo = p._scan ? el('div', { class: 'scaninfo' + (p._scan.mxik ? '' : ' warn') },
         ico(p._scan.mxik ? 'check' : 'alert'),
         el('div', {}, el('b', {}, p._scan.mxik ? 'Katalogdan topildi' : 'Katalogda topilmadi'),
-          el('div', {}, p._scan.mxik ? `Shtrix-kod ${p._scan.code} · MXIK ${p._scan.mxik.code}. Narxi, soni va rasmini kiriting.` : `Shtrix-kod ${p._scan.code}. Nomini yozing va MXIK'ni qidiruvdan tanlang.`))) : null;
+          el('div', {}, p._scan.mxik ? `Shtrix-kod ${p._scan.code} · MXIK ${p._scan.mxik.code}. Narxi, soni va rasmini kiriting.` : `Shtrix-kod ${p._scan.code}. Aniq kod katalogda yo'q.`),
+          !p._scan.mxik && p._scan.similar.length ? el('button', { class: 'btn small', style: 'margin-top:8px', onclick: () => mxikSheet(p._scan.code, (r) => {
+            ikpu.value = r.code; ikpuName.textContent = r.name; if (!name.value.trim()) name.value = prettyName(r.name); toast("MXIK qo'yildi");
+          }) }, `Shu ishlab chiqaruvchining ${p._scan.similar.length} ta mahsuloti`) : null)) : null;
       const scanField = el('button', { type: 'button', class: 'scanbtn', 'aria-label': 'Skanerlash', onclick: async () => {
         const c = await scanBarcode(); if (!c) return;
         barcode.value = c; barcode.dispatchEvent(new Event('change'));

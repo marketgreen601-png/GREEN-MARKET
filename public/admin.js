@@ -126,6 +126,37 @@
     return zxingP;
   }
 
+  // Suratdan shtrix-kod o'qish (iPhone'da eng ishonchli yo'l)
+  async function decodePhoto(file) {
+    const ZX = await loadZxing();
+    const hints = new Map();
+    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [ZX.BarcodeFormat.EAN_13, ZX.BarcodeFormat.EAN_8, ZX.BarcodeFormat.UPC_A, ZX.BarcodeFormat.UPC_E, ZX.BarcodeFormat.CODE_128, ZX.BarcodeFormat.CODE_39]);
+    hints.set(ZX.DecodeHintType.TRY_HARDER, true);
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+      // katta suratni kichraytiramiz va 0°/90° burchakda sinab ko'ramiz
+      for (const maxSide of [1600, 1000, 2400]) {
+        for (const rot of [0, 90]) {
+          const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.round(img.naturalWidth * k); const h = Math.round(img.naturalHeight * k);
+          const c = document.createElement('canvas');
+          c.width = rot ? h : w; c.height = rot ? w : h;
+          const ctx = c.getContext('2d');
+          if (rot) { ctx.translate(c.width / 2, c.height / 2); ctx.rotate(Math.PI / 2); ctx.drawImage(img, -w / 2, -h / 2, w, h); } else ctx.drawImage(img, 0, 0, w, h);
+          try {
+            const lum = new ZX.HTMLCanvasElementLuminanceSource(c);
+            const bmp = new ZX.BinaryBitmap(new ZX.HybridBinarizer(lum));
+            const reader = new ZX.MultiFormatReader(); reader.setHints(hints);
+            const r = reader.decode(bmp);
+            if (r && r.getText()) return r.getText();
+          } catch (_) { /* keyingi variant */ }
+        }
+      }
+      return null;
+    } finally { URL.revokeObjectURL(url); }
+  }
+
   function scanBarcode() {
     return new Promise((resolve) => {
       const video = el('video', { playsinline: true, muted: true, autoplay: true });
@@ -145,21 +176,36 @@
         const v = (window.prompt('Shtrix-kodni kiriting:') || '').replace(/\s/g, '');
         if (v) finish(v);
       };
+      const photoInput = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' });
+      photoInput.addEventListener('change', async () => {
+        const f = photoInput.files[0]; photoInput.value = '';
+        if (!f) return;
+        hint.textContent = "Surat tekshirilmoqda…";
+        try {
+          const code = await decodePhoto(f);
+          if (code) return finish(code);
+          hint.textContent = "Suratda shtrix-kod topilmadi. Yaqinroqdan, yorug' joyda, kodni to'g'ri qilib suratga oling.";
+        } catch (_) { hint.textContent = "Suratni o'qib bo'lmadi. Qayta urinib ko'ring."; }
+      });
       const wrap = el('div', { class: 'scan' },
         video,
         el('div', { class: 'scan-frame' }, el('i')),
         el('button', { class: 'scan-x', onclick: () => finish(null), 'aria-label': 'Yopish' }, ico('x')),
-        el('div', { class: 'scan-bottom' }, hint, el('button', { class: 'btn outline', style: 'background:#fff', onclick: manual }, "Qo'lda kiritish")));
+        photoInput,
+        el('div', { class: 'scan-bottom' }, hint,
+          el('button', { class: 'btn', style: 'margin-bottom:8px', onclick: () => photoInput.click() }, ico('cameraS'), 'Suratga olib o\'qish'),
+          el('button', { class: 'btn outline', style: 'background:#fff', onclick: manual }, "Qo'lda kiritish")));
       document.body.append(wrap);
 
       (async () => {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         } catch (e) {
-          hint.textContent = "Kameraga ruxsat berilmadi. Telegram sozlamalarida kameraga ruxsat bering yoki kodni qo'lda kiriting.";
+          hint.textContent = "Jonli kamera ochilmadi. \"Suratga olib o'qish\" tugmasini bosing — telefon kamerasi ochiladi.";
           return;
         }
         if (stopped) { stream.getTracks().forEach((tr) => tr.stop()); return; }
+        setTimeout(() => { if (!stopped) hint.textContent = "O'qilmayaptimi? \"Suratga olib o'qish\" ni bosing yoki kodni yaqinroq tuting."; }, 8000);
         const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
         let native = null;
         try { if ('BarcodeDetector' in window) native = new window.BarcodeDetector({ formats }); } catch (_) { native = null; }

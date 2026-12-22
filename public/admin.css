@@ -111,3 +111,5 @@ h3.sh .ii{color:var(--brand)}
 .chips2 button.auto{border-style:dashed;border-width:2px}
 .yxbox h3{display:flex;align-items:center;gap:6px}
 .yxst{font-size:18px;font-weight:800;margin-top:2px}
+.photo{position:relative}
+.photo .uploading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.65);color:#fff;padding:8px 14px;border-radius:999px;font-weight:700;font-size:14px}

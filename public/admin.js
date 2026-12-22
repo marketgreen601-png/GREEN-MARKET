@@ -128,19 +128,37 @@
     } catch (_) { return file; }
   }
 
-  function pickImage(maxMb = 15) {
+  // Yuklanayotgan rasmlar: "Saqlash" ular tugashini kutadi (aks holda mahsulot rasmsiz saqlanib qoladi)
+  const pendingUploads = new Set();
+  async function waitUploads(btn) {
+    if (!pendingUploads.size) return;
+    if (btn) btn.disabled = true;
+    toast('Rasm yuklanishi kutilmoqda…');
+    await Promise.allSettled([...pendingUploads]);
+    await new Promise((r) => setTimeout(r, 0));
+    if (btn) btn.disabled = false;
+  }
+  function pickImage(opts = {}) {
+    const maxMb = opts.maxMb || 15;
     return new Promise((resolve) => {
       const f = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', style: 'display:none' });
       f.addEventListener('change', async () => {
         const file = f.files[0]; f.remove();
         if (!file) return resolve(null);
         if (file.size > maxMb * 1024 * 1024) { toast(`Rasm ${maxMb} MB dan katta`, true); return resolve(null); }
-        toast('Rasm yuklanmoqda…');
-        try {
-          const fd = new FormData(); fd.append('file', await shrink(file), 'image.jpg');
-          const { url } = await api('/upload', { method: 'POST', body: fd });
-          toast('Rasm yuklandi'); resolve(url);
-        } catch (e) { toast(errText(e.message), true); resolve(null); }
+        const job = (async () => {
+          try {
+            if (opts.onLocal) { try { opts.onLocal(URL.createObjectURL(file)); } catch (_) {} }
+            toast('Rasm yuklanmoqda…');
+            const fd = new FormData(); fd.append('file', await shrink(file), 'image.jpg');
+            const { url } = await api('/upload', { method: 'POST', body: fd });
+            toast('Rasm yuklandi'); return url;
+          } catch (e) { toast(errText(e.message), true); return null; }
+        })();
+        pendingUploads.add(job);
+        const url = await job;
+        pendingUploads.delete(job);
+        resolve(url);
       });
       document.body.append(f); f.click();
     });
@@ -355,7 +373,13 @@
       const photo = el('button', { class: 'photo', type: 'button' });
       const paintPhoto = () => photo.replaceChildren(p.image_url ? el('img', { src: p.image_url, alt: '' }) : el('div', { style: 'text-align:center;display:grid;justify-items:center;gap:6px' }, ico('camera'), 'Rasm qo\'shish'));
       paintPhoto();
-      photo.addEventListener('click', async () => { const u = await pickImage(); if (u) { p.image_url = u; paintPhoto(); } });
+      photo.addEventListener('click', async () => {
+        const before = p.image_url;
+        const u = await pickImage({ onLocal: (src) => {
+          photo.replaceChildren(el('img', { src, alt: '', style: 'opacity:.55' }), el('div', { class: 'uploading' }, 'Yuklanmoqda…'));
+        } });
+        p.image_url = u || before; paintPhoto();
+      });
 
       const inp = (val, attrs = {}) => el('input', { value: val ?? '', ...attrs });
       const name = inp(p.name, { maxlength: 200, placeholder: 'Masalan: Olma Golden 1 kg' });
@@ -417,6 +441,7 @@
 
       const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
       save.addEventListener('click', async () => {
+        await waitUploads(save);
         const body = {
           name: name.value.trim(), price: num(price.value), stock: dnum(stock.value) ?? 0, unit: p.unit, step: p.step, category_id: p.category_id || null,
           image_url: p.image_url || null, active: active.checked, description: desc.value.trim() || null, barcode: barcode.value.trim() || null,
@@ -526,6 +551,7 @@
       const prod = el('select', {}, el('option', { value: '' }, '— mahsulotsiz —'), ...products.map((p) => el('option', { value: p.id, selected: p.id === s.product_id }, p.name)));
       const save = el('button', { class: 'btn', style: 'height:56px;font-size:17px' }, ico('save'), 'Saqlash');
       save.addEventListener('click', async () => {
+        await waitUploads(save);
         const body = { title: title.value.trim(), slides: s.slides, product_id: prod.value || null, active: true, sort: s.sort || 0 };
         if (!body.title) return toast('Sarlavha yozing', true);
         if (!body.slides.length && !body.product_id) return toast("Kamida bitta rasm qo'shing", true);

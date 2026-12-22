@@ -75,15 +75,35 @@
       const video = el('video', { playsinline: true, muted: true, autoplay: true });
       video.muted = true; video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
       video.className = 'scan-video';
-      const reveal = () => { if (video.videoWidth) video.classList.add('ready'); };
-      video.addEventListener('playing', reveal);
-      video.addEventListener('loadeddata', reveal);
-      video.addEventListener('resize', reveal);
+      // iPhone'da <video> birinchi lahzada asl (kichik) o'lchamda chiqadi — shuning uchun
+      // tasvirni o'zimiz to'liq ekranli kanvasga "cover" qilib chizamiz, video ko'rinmaydi.
+      const preview = el('canvas', { class: 'scan-canvas' });
+      const pctx = preview.getContext('2d');
+      let prevRaf = 0;
+      const sizePreview = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const r = preview.getBoundingClientRect();
+        const w = Math.max(1, Math.round(r.width * dpr)); const h = Math.max(1, Math.round(r.height * dpr));
+        if (preview.width !== w || preview.height !== h) { preview.width = w; preview.height = h; }
+      };
+      const drawPreview = () => {
+        if (stopped) return;
+        prevRaf = requestAnimationFrame(drawPreview);
+        const vw = video.videoWidth; const vh = video.videoHeight;
+        if (!vw || !vh || video.readyState < 2) return;
+        sizePreview();
+        const cw = preview.width; const ch = preview.height;
+        const k = Math.max(cw / vw, ch / vh); // cover
+        const dw = vw * k; const dh = vh * k;
+        pctx.drawImage(video, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+        if (!preview.classList.contains('ready')) preview.classList.add('ready');
+      };
+      prevRaf = requestAnimationFrame(drawPreview);
       const hint = el('div', { class: 'scan-hint' }, T('hint', 'Shtrix-kodni ramka ichiga tuting'));
       let stream = null; let reader = null; let stopped = false; let raf = 0;
       const finish = (val) => {
         if (stopped) return; stopped = true;
-        cancelAnimationFrame(raf);
+        cancelAnimationFrame(raf); cancelAnimationFrame(prevRaf);
         try { reader && reader.reset(); } catch (_) {}
         try { stream && stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
         wrap.remove();
@@ -107,6 +127,7 @@
       });
       const wrap = el('div', { class: 'scan' },
         video,
+        preview,
         el('div', { class: 'scan-frame' }, el('i')),
         el('button', { class: 'scan-x', onclick: () => finish(null), 'aria-label': T('close', 'Yopish') }, ico('x')),
         photoInput,

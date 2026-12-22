@@ -102,14 +102,6 @@ h3.sh .ii{color:var(--brand)}
 .scanbig b{display:block;font-size:17px}
 .scanbig small{display:block;opacity:.85;margin-top:2px;font-size:13px}
 .scanbtn{width:48px;height:48px;flex:none;border-radius:14px;background:var(--brand);color:#fff;display:grid;place-items:center}
-.scan{position:fixed;inset:0;z-index:200;background:#000}
-.scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.scan-frame{position:absolute;left:8%;right:8%;top:32%;height:22%;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.45)}
-.scan-frame i{position:absolute;left:6%;right:6%;top:50%;height:2px;background:#3fdc7c;animation:scanl 1.6s ease-in-out infinite}
-@keyframes scanl{0%,100%{transform:translateY(-40px)}50%{transform:translateY(40px)}}
-.scan-x{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:14px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.9);display:grid;place-items:center;z-index:3}
-.scan-bottom{position:absolute;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:3;text-align:center}
-.scan-hint{color:#fff;font-weight:600;margin-bottom:12px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .scaninfo{display:flex;gap:10px;align-items:flex-start;background:var(--tint);color:#0b4a26;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13px;line-height:1.45}
 .scaninfo b{display:block;font-size:15px}
 .scaninfo .ii{color:var(--brand);margin-top:2px}

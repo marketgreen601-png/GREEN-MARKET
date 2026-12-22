@@ -446,6 +446,23 @@
       : [el('div', { class: 'empty', style: 'grid-column:1/-1' }, el('h3', {}, t('nothing_found')), el('p', {}, t('try_other')))]));
   });
 
+  // Shtrix-kod bilan mahsulot qidirish
+  async function scanFind() {
+    const code = await window.GMScanner.scan({
+      hint: t('sc_hint'), photo_btn: t('sc_photo'), manual_btn: t('sc_manual'), manual_prompt: t('sc_prompt'), close: t('close'),
+      checking: t('sc_checking'), photo_none: t('sc_photo_none'), photo_err: t('sc_photo_none'), no_live: t('sc_no_live'), slow: t('sc_slow'), load_err: t('sc_photo_none'),
+    });
+    if (!code) return;
+    try {
+      const { product } = await api('/barcode/' + encodeURIComponent(code));
+      S.products.set(product.id, product);
+      if (product.unit === 'kg') openWeightSheet(product, () => render()); else openProduct(product);
+    } catch (e) {
+      toast(e.message === 'NOT_FOUND' ? t('sc_nf') : errText(e.message), true);
+    }
+  }
+  $('#scanBtn').addEventListener('click', scanFind);
+
   let qTimer = null;
   $('#q').addEventListener('input', (e) => {
     clearTimeout(qTimer);
@@ -825,24 +842,36 @@
     const mapSearch = el('input', { type: 'search', placeholder: t('map_search'), enterkeyhint: 'search' });
     const mapNote = el('div', { class: 'note' }, t('map_hint'));
     let geoSeq = 0;
+    async function serverReverse(la, lo) {
+      try {
+        const { address } = await api(`/geocode?lat=${la.toFixed(6)}&lng=${lo.toFixed(6)}`);
+        return address || null;
+      } catch (_) { return null; }
+    }
     async function reverse(coords) {
       lat = coords[0]; lng = coords[1];
       const my = ++geoSeq;
       mapNote.textContent = t('finding');
+      let text = null;
       try {
-        const res = await window.ymaps.geocode(coords, { results: 1 });
-        if (my !== geoSeq) return;
-        const g = res.geoObjects.get(0);
-        if (g) {
-          const loc = (g.getLocalities && g.getLocalities()[0]) || '';
-          const name = g.properties.get('name') || '';
-          f.address.value = [loc, name].filter(Boolean).join(', ').slice(0, 250);
+        if (window.ymaps && window.ymaps.geocode) {
+          const res = await window.ymaps.geocode(coords, { results: 1 });
+          const g = res.geoObjects.get(0);
+          if (g) {
+            const loc = (g.getLocalities && g.getLocalities()[0]) || '';
+            text = [...new Set([loc, g.properties.get('name') || ''].filter(Boolean))].join(', ');
+          }
         }
-        mapNote.textContent = t('map_hint');
-      } catch (_) { mapNote.textContent = t('map_hint'); }
+      } catch (_) { /* Yandex ishlamasa — server */ }
+      if (!text) text = await serverReverse(coords[0], coords[1]);
+      if (my !== geoSeq) return;
+      if (text) f.address.value = text.slice(0, 250);
+      mapNote.textContent = t('map_hint');
+      return text;
     }
     function panTo(la, lo) {
-      if (ymap) { ymap.setCenter([la, lo], 17, { duration: 300 }); reverse([la, lo]); } else { lat = la; lng = lo; }
+      if (ymap) ymap.setCenter([la, lo], 17, { duration: 300 });
+      return reverse([la, lo]);
     }
     if (st.maps_key) {
       loadYmaps(st.maps_key).then((ym) => {
@@ -868,7 +897,12 @@
     }
 
     geoBtn.addEventListener('click', () => {
-      const ok = (la, lo) => { panTo(la, lo); geoInfo.textContent = `${t('located')} (${la.toFixed(5)}, ${lo.toFixed(5)})`; };
+      const ok = async (la, lo) => {
+        geoInfo.textContent = t('finding');
+        const text = await panTo(la, lo);
+        geoInfo.textContent = text ? `${t('located')}: ${text}` : `${t('located')} (${la.toFixed(5)}, ${lo.toFixed(5)}). ${t('addr_manual')}`;
+        if (text) f.address.focus({ preventScroll: true });
+      };
       const fail = () => { geoInfo.textContent = t('locate_fail'); };
       const lm = TG && TG.LocationManager;
       if (lm && typeof lm.init === 'function') {

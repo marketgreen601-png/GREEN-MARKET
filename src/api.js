@@ -207,6 +207,23 @@ function router() {
     res.json({ products });
   }));
 
+  // mijoz shtrix-kodni skaner qiladi — do'kondagi mahsulot qaytadi
+  r.get('/barcode/:code', wrap(async (req, res) => {
+    const code = z.string().regex(/^\d{6,14}$/).parse(req.params.code);
+    const variants = require('./mxik').barcodeVariants(code);
+    const rows = must(await db().from('products').select(PRODUCT_FIELDS).in('barcode', variants).eq('active', true).limit(1));
+    if (!rows.length) throw httpError(404, 'NOT_FOUND');
+    res.json({ product: nfix(rows[0]) });
+  }));
+
+  // koordinatadan manzil (Yandex xaritasi brauzerda ishlamasa — zaxira)
+  const geoLimiter = require('express-rate-limit')({ windowMs: 60_000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => String(req.user.telegram_id) });
+  r.get('/geocode', geoLimiter, wrap(async (req, res) => {
+    const q = z.object({ lat: z.coerce.number().min(37).max(46), lng: z.coerce.number().min(55).max(74) }).parse(req.query); // faqat O'zbekiston hududi
+    const text = await reverseGeocode(q.lat, q.lng, req.user.lang);
+    res.json({ address: text });
+  }));
+
   r.get('/products/:id', wrap(async (req, res) => {
     const id = uuid.parse(req.params.id);
     const p = must(await db().from('products').select(PRODUCT_FIELDS).eq('id', id).eq('active', true).maybeSingle());

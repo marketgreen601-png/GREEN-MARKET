@@ -175,6 +175,11 @@ async function setOrderStatus(orderId, status, actor) {
       // to'langan Payme buyurtmasini faqat Payme kabinetidan qaytarish mumkin
       throw httpError(409, 'REFUND_VIA_PAYME');
     }
+    if (o.payment_method === 'payme') {
+      // mijoz aynan hozir to'layotgan bo'lsa — bekor qilinmaydi
+      const active = must(await db().from('payme_transactions').select('id').eq('order_id', orderId).in('state', [1, 2]).limit(1));
+      if (active.length) throw httpError(409, 'PAYMENT_IN_PROGRESS');
+    }
     must(await db().rpc('cancel_order', { p_order: orderId }));
   } else {
     must(await db().from('orders').update({ status, updated_at: new Date().toISOString() }).eq('id', orderId));

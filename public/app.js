@@ -737,7 +737,7 @@
       const f = file.files[0];
       file.remove();
       if (!f) return;
-      if (f.size > 2 * 1024 * 1024) return toast(t('e_FILE_TOO_LARGE'), true);
+      if (f.size > 8 * 1024 * 1024) return toast(t('e_FILE_TOO_LARGE'), true);
       toast(t('uploading'));
       try {
         const fd = new FormData(); fd.append('file', f);

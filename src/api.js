@@ -79,6 +79,12 @@ function router() {
   const r = express.Router();
   r.use(express.json({ limit: '32kb' }));
   r.use(auth);
+  // har bir mijoz uchun alohida chegara (IP emas — operatorlar IP'ni bo'lishadi)
+  const RL = require('express-rate-limit');
+  const byUser = (req) => String(req.user.telegram_id);
+  r.use(RL({ windowMs: 60_000, limit: 150, standardHeaders: true, legacyHeaders: false, keyGenerator: byUser }));
+  const orderLimiter = RL({ windowMs: 10 * 60_000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: byUser });
+  const quoteLimiter = RL({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: byUser });
 
   // mijoz qurilmasidagi xatolarni logga yozish (masalan, xarita yuklanmasa)
   r.post('/client-log', wrap(async (req, res) => {
@@ -98,17 +104,20 @@ function router() {
     res.json({ user: userView(row) });
   }));
 
-  const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+  const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
   r.post('/me/avatar', avatarUpload.single('file'), wrap(async (req, res) => {
     if (!req.file) throw httpError(400, 'NO_FILE');
     const kind = sniffImage(req.file.buffer);
     if (!kind) throw httpError(400, 'ONLY_JPG_PNG_WEBP');
     // har foydalanuvchida faqat bitta fayl — eskisi ustiga yoziladi
-    const path = `avatars/${req.user.telegram_id}.${kind.ext}`;
-    for (const ext of ['jpg', 'png', 'webp']) {
-      if (ext !== kind.ext) await db().storage.from('media').remove([`avatars/${req.user.telegram_id}.${ext}`]);
-    }
-    const { error } = await db().storage.from('media').upload(path, req.file.buffer, { contentType: kind.mime, upsert: true });
+    let img;
+    try {
+      const sharp = require('sharp');
+      img = await sharp(req.file.buffer, { limitInputPixels: 50_000_000 }).rotate().resize({ width: 512, height: 512, fit: 'cover' }).webp({ quality: 82 }).toBuffer();
+    } catch (_) { throw httpError(400, 'BAD_IMAGE'); }
+    const path = `avatars/${req.user.telegram_id}.webp`;
+    await db().storage.from('media').remove(['jpg', 'png'].map((e) => `avatars/${req.user.telegram_id}.${e}`));
+    const { error } = await db().storage.from('media').upload(path, img, { contentType: 'image/webp', upsert: true });
     if (error) throw error;
     const { data } = db().storage.from('media').getPublicUrl(path);
     const url = `${data.publicUrl}?v=${Date.now()}`;
@@ -340,7 +349,7 @@ function router() {
     return { store, yandex: yx };
   }
 
-  r.post('/quote', wrap(async (req, res) => {
+  r.post('/quote', quoteLimiter, wrap(async (req, res) => {
     const body = z.object({ items: itemsSchema, address_id: uuid }).parse(req.body);
     const items = mergeItems(body.items);
     const [settings, address, subtotal] = await Promise.all([
@@ -350,7 +359,7 @@ function router() {
     res.json({ subtotal, options });
   }));
 
-  r.post('/orders', wrap(async (req, res) => {
+  r.post('/orders', orderLimiter, wrap(async (req, res) => {
     const body = z.object({
       items: itemsSchema,
       address_id: uuid,

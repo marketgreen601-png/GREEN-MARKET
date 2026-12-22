@@ -176,6 +176,9 @@ const methods = {
       await expireTx(tx);
       throw new PaymeError(E.CANT_PERFORM);
     }
+    // buyurtma shu orada bekor qilingan bo'lsa (zaxira qaytarilgan) — to'lovni qabul qilmaymiz
+    const ord = must(await db().from('orders').select('status,payment_status').eq('id', tx.order_id).single());
+    if (ord.status !== 'awaiting_payment' || ord.payment_status !== 'unpaid') throw new PaymeError(E.CANT_PERFORM);
     const now = Date.now();
     const updated = must(await db().from('payme_transactions')
       .update({ state: 2, perform_time: now })

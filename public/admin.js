@@ -67,7 +67,7 @@
   }
   const ask = (text, fn) => { if (TG && TG.showConfirm) TG.showConfirm(text, (ok) => ok && fn()); else if (confirm(text)) fn(); };
   const ERR = {
-    REFUND_VIA_PAYME: "Payme to'lovini Payme kabinetidan qaytaring", ORDER_CLOSED: 'Buyurtma yopilgan', NOT_PAID: "Hali to'lanmagan",
+    REFUND_VIA_PAYME: "Payme to'lovini Payme kabinetidan qaytaring", PAYMENT_IN_PROGRESS: "Mijoz hozir Payme orqali to'layapti — biroz kuting", BAD_IMAGE: "Rasmni o'qib bo'lmadi", ORDER_CLOSED: 'Buyurtma yopilgan', NOT_PAID: "Hali to'lanmagan",
     ONLY_JPG_PNG_WEBP: 'Faqat JPG, PNG yoki WEBP rasm', FILE_TOO_LARGE: 'Rasm 15 MB dan katta', VALIDATION: "Ma'lumot noto'g'ri",
   };
   const errText = (m) => ERR[String(m).split(':')[0]] || 'Xatolik: ' + m;

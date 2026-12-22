@@ -69,9 +69,9 @@ app.post('/tg/admin/:secret', ...tgWebhook(() => config.adminBotToken, admin.han
 app.use('/payme', rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false }), payme.router());
 
 // ---- API ----
-const apiLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false });
-const orderLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 15, standardHeaders: true, legacyHeaders: false });
-app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
+// IP bo'yicha keng chegara: O'zbekiston mobil operatorlarida ko'p mijoz bitta IP'dan chiqadi (CGNAT),
+// shuning uchun asosiy cheklov foydalanuvchi bo'yicha — api.js ichida (auth'dan keyin).
+const apiLimiter = rateLimit({ windowMs: 60_000, limit: 900, standardHeaders: true, legacyHeaders: false });
 app.use('/api/admin', apiLimiter, admin.router());
 app.use('/api', apiLimiter, api.router());
 

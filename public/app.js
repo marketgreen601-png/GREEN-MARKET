@@ -199,7 +199,7 @@
     paint();
 
     return el('div', { class: 'card', onclick: () => openProduct(p) },
-      el('div', { class: 'img' }, p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', decoding: 'async' }) : null, heart),
+      el('div', { class: 'img' }, p.image_url ? el('img', { src: p.image_url, alt: '', loading: 'lazy', decoding: 'async' }) : null),
       el('div', { class: 'body' },
         el('div', { class: 'meta' }, el('span', {}, p.unit === 'kg' ? t('by_weight') : (p.barcode || '')), el('span', { class: 'left' }, p.stock > 0 ? (p.stock <= (p.unit === 'kg' ? 5 : 20) ? t(p.unit === 'kg' ? 'left_kg' : 'left', { n: r3(p.stock) }) : '') : t('sold_out'))),
         el('div', { class: 'name' }, p.name),
@@ -591,7 +591,7 @@
     let payment = st.payme_enabled ? 'payme' : 'cash';
     let address = addresses.find((a) => a.is_default) || addresses[0];
     let quote = null;
-    let delivery = store.get('delivery', 'store');
+    let delivery = 'store';
     const comment = el('textarea', { rows: 2, maxlength: 500, placeholder: t('comment_ph') });
     const body = () => ({ items: items.map((p) => ({ product_id: p.id, qty: S.cart[p.id] })), address_id: address.id });
 
@@ -661,7 +661,7 @@
         closed ? el('div', { class: 'closed-bar' }, el('b', {}, hrs.paused ? t('paused_t') : t('closed_t')),
           el('span', {}, hrs.paused ? t('paused_s') : t('closed_s', { open: hrs.open, close: hrs.close }))) : null,
         el('div', { class: 'page-title' }, t('dl_title')),
-        el('div', {}, dopt('store'), dopt('yandex')),
+        el('div', {}, dopt('store')),  // Yandex Go: kalitlar kelguncha yashirilgan
         delivery === 'yandex' && ok ? el('div', { class: 'note', style: 'margin:-2px 2px 10px' }, t('dl_taxi_note')) : null,
         el('div', { class: 'page-title', style: 'margin-top:6px' }, t('pay_type')),
         el('div', {},
@@ -695,7 +695,7 @@
   const statusText = (s) => t('st_' + s);
 
   route(/^\/orders$/, async () => {
-    setTab('profile'); backButton(true); $('#top').classList.add('hidden');
+    setTab('orders'); backButton(false); $('#top').classList.add('hidden');
     show(el('div', { class: 'spinner' }));
     const { orders } = await api('/orders');
     show(el('div', { class: 'page-title' }, t('my_orders')),
@@ -706,7 +706,7 @@
   });
 
   route(/^\/orders\/([0-9a-f-]{36})$/, async (id) => {
-    setTab('profile'); backButton(true); $('#top').classList.add('hidden');
+    setTab('orders'); backButton(true); $('#top').classList.add('hidden');
     show(el('div', { class: 'spinner' }));
     const { order: o, pay_url } = await api('/orders/' + id);
     const stepIdx = { awaiting_payment: 0, new: 1, in_progress: 2, delivering: 2, done: 3 }[o.status] || 0;
@@ -830,7 +830,6 @@
         menuItem('user', t('profile_info'), () => go('#/profile/info')),
         menuItem('box', t('my_orders'), () => go('#/orders')),
         menuItem('pin', t('addresses'), () => go('#/addresses')),
-        menuItem('heartO', t('wishlist'), () => go('#/wishlist')),
         menuItem('globe', t('language'), langSheet, LANG === 'ru' ? 'Русский' : "O'zbekcha"),
         menuItem('phone', t('support'), () => support.classList.toggle('hidden')),
         support),

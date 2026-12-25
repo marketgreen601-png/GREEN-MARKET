@@ -113,3 +113,13 @@ h3.sh .ii{color:var(--brand)}
 .yxst{font-size:18px;font-weight:800;margin-top:2px}
 .photo{position:relative}
 .photo .uploading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.65);color:#fff;padding:8px 14px;border-radius:999px;font-weight:700;font-size:14px}
+.qsheet .qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.qsheet .qhead b{font-size:19px}
+.qsheet .qname{font-size:17px;font-weight:800;margin-bottom:4px}
+.qsheet .qbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.qsheet .qbtns .btn:first-child{grid-column:1/-1}
+.qsheet .seg{margin:0 0 12px}
+.scanbig.alt{background:#fff;color:var(--ink,#17251d);border:1.5px solid #dfe7e2}
+.scanbig.alt small{color:#6b7a71}
+.chips2 button.warn{border-color:#f0a020}
+.chips2 button.warn.on{background:#f0a020;color:#fff}

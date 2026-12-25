@@ -336,9 +336,10 @@ function router() {
     sort: z.number().int().min(-9999).max(9999).default(0),
   });
   r.get('/products', wrap(async (req, res) => {
-    const q = z.object({ q: z.string().trim().max(80).optional(), category: uuid.optional(), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
+    const q = z.object({ q: z.string().trim().max(80).optional(), category: uuid.optional(), noikpu: z.enum(['1']).optional(), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query);
     let query = db().from('products').select('*', { count: 'exact' });
     if (q.category) query = query.eq('category_id', q.category);
+    if (q.noikpu) query = query.is('ikpu_code', null).eq('active', true).eq('is_demo', false);
     if (q.q) { const safe = q.q.replace(/[%_,()\\]/g, ' '); query = query.or(`name.ilike.%${safe}%,barcode.ilike.%${safe}%`); }
     const { data, error, count } = await query.order('created_at', { ascending: false }).range(q.offset, q.offset + 49);
     if (error) throw error;

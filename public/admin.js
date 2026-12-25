@@ -232,6 +232,98 @@
     } catch (e) { toast(errText(e.message), true); }
   }
 
+  // ---------- Tez qo'shish rejimi: skaner → nom + narx → saqlash → keyingisi ----------
+  let quickCount = 0;
+  const qfld = (label, input) => el('label', { class: 'fld' }, el('span', {}, label), input);
+  const qnum = (v) => { const x = parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(x) && x > 0 ? x : null; };
+  const qerr = (m) => (/^[A-Z_]+(:|$)/.test(String(m)) ? errText(m) : String(m));
+  const lastCat = () => { try { return localStorage.getItem('gm_qcat') || null; } catch (_) { return null; } };
+  const setLastCat = (v) => { try { localStorage.setItem('gm_qcat', v || ''); } catch (_) {} };
+  async function quickAdd() {
+    if (!cats.length) { try { await loadCats(); } catch (_) {} }
+    quickCount = 0;
+    quickNext();
+  }
+  async function quickNext() {
+    const code = await scanBarcode();
+    if (!code) {
+      if (quickCount) { toast(`Tez qo'shish tugadi: ${quickCount} ta saqlandi`); open('products'); }
+      return;
+    }
+    quickSheet(code);
+  }
+  function quickSheet(code) {
+    const bg = el('div', { class: 'sheet-bg' });
+    const box = el('div', { class: 'sheet qsheet', style: 'padding:18px 16px calc(18px + var(--safe-b))' }, el('div', { class: 'spinner', style: 'margin:30px auto' }));
+    bg.append(box); document.body.append(bg);
+    const close = () => bg.remove();
+    const finish = () => { close(); if (quickCount) { toast(`Tez qo'shish tugadi: ${quickCount} ta saqlandi`); open('products'); } };
+    const head = (t2) => el('div', { class: 'qhead' }, el('b', {}, t2), el('span', { class: 'tag g' }, `Bu safar: ${quickCount} ta`));
+    const btns = (saveFn) => {
+      const save = el('button', { class: 'btn' }, ico('check'), 'Saqlash va keyingisi');
+      save.addEventListener('click', async () => { save.disabled = true; try { await saveFn(); quickCount++; close(); quickNext(); } catch (e) { toast(qerr(e.message), true); save.disabled = false; } });
+      return el('div', { class: 'qbtns' }, save,
+        el('button', { class: 'btn outline', onclick: () => { close(); quickNext(); } }, "O'tkazib yuborish"),
+        el('button', { class: 'btn ghost', onclick: finish }, 'Tugatish'));
+    };
+    (async () => {
+      let r;
+      try { r = await api('/barcode/' + encodeURIComponent(code), { fresh: true }); } catch (e) { box.replaceChildren(el('div', { class: 'note' }, errText(e.message)), btns(async () => { throw new Error('NETWORK'); })); return; }
+      // Do'konda bor — faqat qoldiq va narxni yangilash
+      if (r.product) {
+        const p = r.product;
+        const add = el('input', { inputmode: p.unit === 'kg' ? 'decimal' : 'numeric', placeholder: p.unit === 'kg' ? 'kg' : 'dona' });
+        const price = el('input', { inputmode: 'numeric', value: p.price });
+        box.replaceChildren(head("Bu mahsulot bor"),
+          el('div', { class: 'qname' }, p.name),
+          el('div', { class: 'note', style: 'margin:0 0 10px' }, `Hozir: ${qtyText(p.stock, p.unit)} · ${fmt(p.price)}`),
+          el('div', { class: 'two' }, qfld("Qo'shiladigan miqdor", add), qfld("Narxi (so'm)", price)),
+          btns(async () => {
+            const body = {};
+            const a = qnum(add.value); if (a) body.stock = Math.round((Number(p.stock) + a) * 1000) / 1000;
+            const pr = num(price.value); if (pr && pr !== Number(p.price)) body.price = pr;
+            if (Object.keys(body).length) await api('/products/' + p.id, { method: 'PATCH', body });
+          }));
+        setTimeout(() => add.focus(), 200);
+        return;
+      }
+      let m = r.mxik;
+      if (!m && /^\d{8,14}$/.test(code)) { m = await tasnifByBarcode(gtinVariants(code)); }
+      const name = el('input', { maxlength: 200, value: m ? prettyName(m.name) : '', placeholder: 'Masalan: Pepsi 1 l' });
+      const price = el('input', { inputmode: 'numeric', placeholder: "so'm" });
+      const stock = el('input', { inputmode: 'numeric', placeholder: 'dona' });
+      let unit = 'pcs';
+      const unitSeg = el('div', { class: 'chips2', style: 'margin:0 0 12px' });
+      const paintUnit = () => {
+        unitSeg.replaceChildren(
+          el('button', { type: 'button', class: unit === 'pcs' ? 'on' : '', onclick: () => { unit = 'pcs'; stock.placeholder = 'dona'; paintUnit(); } }, 'Dona'),
+          el('button', { type: 'button', class: unit === 'kg' ? 'on' : '', onclick: () => { unit = 'kg'; stock.placeholder = 'kg'; paintUnit(); } }, 'Kilogramm'));
+      };
+      paintUnit();
+      const sel = el('select', {}, el('option', { value: '' }, 'Bo\'limsiz'), ...cats.map((c) => el('option', { value: c.id }, c.name)));
+      const auto = r.cat && cats.find((c) => c.name.toLowerCase() === String(r.cat.name || '').toLowerCase());
+      sel.value = auto ? auto.id : (lastCat() && cats.some((c) => c.id === lastCat()) ? lastCat() : '');
+      box.replaceChildren(head('Yangi mahsulot'),
+        el('div', { class: 'note', style: 'margin:0 0 10px' }, `Shtrix-kod: ${r.barcode || code} · ` + (m ? `MXIK topildi (${m.code})` : 'MXIK topilmadi — keyin qo\'shasiz')),
+        qfld('Nomi', name),
+        el('div', { class: 'two' }, qfld("Narxi (so'm)", price), qfld('Soni', stock)),
+        unitSeg,
+        qfld("Bo'lim", sel),
+        btns(async () => {
+          const nm = name.value.trim(); const pr = num(price.value);
+          if (!nm) { name.focus(); throw new Error('Nomini yozing'); }
+          if (!pr) { price.focus(); throw new Error('Narxini yozing'); }
+          setLastCat(sel.value);
+          await api('/products', { method: 'POST', body: {
+            name: nm, price: pr, stock: unit === 'kg' ? (qnum(stock.value) || 0) : Math.round(qnum(stock.value) || 0), unit, step: unit === 'kg' ? 0.5 : 1,
+            category_id: sel.value || null, barcode: r.barcode || code, active: true, vat_percent: 0,
+            ikpu_code: m ? m.code : null, package_code: m && m.package && m.package.code ? m.package.code : null,
+          } });
+        }));
+      setTimeout(() => (name.value ? price : name).focus(), 200);
+    })();
+  }
+
   // ---------- MXIK qidiruvi ----------
   function mxikSheet(initial, onPick) {
     const bg = el('div', { class: 'sheet-bg', onclick: (e) => { if (e.target === bg) bg.remove(); } });
@@ -300,7 +392,8 @@
         el('div', { class: 'kpis' },
           el('div', { class: 'kpi green' }, el('small', {}, 'Bugungi savdo'), el('b', {}, fmt(s.today_revenue))),
           el('div', { class: 'kpi' }, el('small', {}, 'Bugungi buyurtmalar'), el('b', {}, s.today_orders))),
-        el('button', { class: 'scanbig', onclick: scanAdd }, ico('scanL'), el('div', {}, el('b', {}, 'Shtrix-kod bilan qo\'shish'), el('small', {}, 'Kamerani mahsulotga tuting — nomi va MXIK o\'zi to\'ladi'))),
+        el('button', { class: 'scanbig', onclick: quickAdd }, ico('scanL'), el('div', {}, el('b', {}, 'Tez qo\'shish (skaner)'), el('small', {}, 'Skanerlang → nom va narx → keyingisi. Bir soatda 100+ mahsulot'))),
+        el('button', { class: 'scanbig alt', onclick: scanAdd }, ico('scan'), el('div', {}, el('b', {}, 'Bitta mahsulotni to\'liq qo\'shish'), el('small', {}, 'Rasm, MXIK va barcha maydonlar bilan'))),
         el('div', { class: 'tiles' },
           el('button', { class: 'tile', onclick: () => sub('product', null) }, el('div', { class: 'ti' }, ico('plus')), el('b', {}, "Mahsulot qo'shish"), el('small', {}, 'Rasm, nom, narx')),
           el('button', { class: 'tile', onclick: () => open('orders') }, el('div', { class: 'ti' }, ico('orders')), el('b', {}, 'Buyurtmalar', fresh ? el('span', { class: 'cnt' }, fresh) : null), el('small', {}, `${act.orders.length} ta faol`)),
@@ -345,17 +438,18 @@
     async products(state = { q: '', cat: null }) {
       setTitle('Mahsulotlar');
       if (!cats.length) await loadCats();
-      const qs = new URLSearchParams(); if (state.q) qs.set('q', state.q); if (state.cat) qs.set('category', state.cat);
+      const qs = new URLSearchParams(); if (state.q) qs.set('q', state.q); if (state.cat) qs.set('category', state.cat); if (state.noikpu) qs.set('noikpu', '1');
       const { products, total } = await api('/products?' + qs);
       const search = el('input', { value: state.q, placeholder: 'Nomi yoki shtrix-kod…', type: 'search', enterkeyhint: 'search' });
       let tmr; search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => PAGES.products({ ...state, q: search.value.trim() }), 400); });
       show(
         el('div', { style: 'display:flex;gap:8px' }, el('label', { class: 'srch', style: 'flex:1' }, ico('search', 'mut'), search),
-          el('button', { class: 'scanbtn', onclick: scanAdd, 'aria-label': 'Skanerlash' }, ico('scan'))),
+          el('button', { class: 'scanbtn', onclick: quickAdd, 'aria-label': 'Tez qo\'shish' }, ico('scan'))),
         cats.length ? el('div', { class: 'chips2', style: 'margin-bottom:12px' },
-          el('button', { class: !state.cat ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: null }) }, 'Hammasi'),
+          el('button', { class: !state.cat && !state.noikpu ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: null, noikpu: false }) }, 'Hammasi'),
+          el('button', { class: state.noikpu ? 'on warn' : 'warn', onclick: () => PAGES.products({ ...state, cat: null, noikpu: !state.noikpu }) }, 'MXIKsiz'),
           ...cats.map((c) => el('button', { class: state.cat === c.id ? 'on' : '', onclick: () => PAGES.products({ ...state, cat: c.id }) }, c.name))) : null,
-        el('div', { class: 'note', style: 'margin:0 0 8px' }, `Jami: ${total} ta`),
+        el('div', { class: 'note', style: 'margin:0 0 8px' }, state.noikpu ? `MXIK kodi yo'q: ${total} ta — bosib oching va "MXIK topish"ni bosing` : `Jami: ${total} ta`),
         ...(products.length ? products.map(productRow) : [el('div', { class: 'empty' }, "Mahsulot yo'q. Pastdagi tugma bilan qo'shing.")]),
         el('button', { class: 'fab', onclick: () => sub('product', null) }, ico('plus'), 'Mahsulot'));
       if (state.q) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }

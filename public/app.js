@@ -38,6 +38,7 @@
   const svg = (d, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const ICON = {
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    snow: svg('<path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5M9 4l3 2 3-2M9 20l3-2 3 2"/>', 18),
     heart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>',
     heartO: svg('<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>', 18),
     trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 18),
@@ -831,6 +832,7 @@
         menuItem('box', t('my_orders'), () => go('#/orders')),
         menuItem('pin', t('addresses'), () => go('#/addresses')),
         menuItem('globe', t('language'), langSheet, LANG === 'ru' ? 'Русский' : "O'zbekcha"),
+        window.GMSnow && window.GMSnow.season ? menuItem('snow', t('snow_fx'), () => { window.GMSnow.set(!window.GMSnow.enabled()); render(); }, window.GMSnow.enabled() ? t('on') : t('off')) : null,
         menuItem('phone', t('support'), () => support.classList.toggle('hidden')),
         support),
       el('div', { class: 'box menu2' },

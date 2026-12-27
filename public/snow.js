@@ -83,8 +83,126 @@
   function hit(e, dx) {
     const b = bar(); if (!b) return;
     if (e.clientY < b.top - 40 || e.clientY > b.bottom) return;
+    for (const m of men) if (m.state !== 'dead' && Math.abs(e.clientX - m.x) < 16 && e.clientY > groundY(b, m.x) - 48) knock(m);
     const dir = dx === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dx);
     sweep(e.clientX, dir, dx === 0 ? 0.8 : Math.min(1.6, 0.8 + Math.abs(dx) / 20));
+  }
+
+
+  // ---------- Qorbolalar: yig'iladi, keyin bir-biriga qor otishadi ----------
+  const men = [];       // qorbolalar
+  const balls = [];     // uchayotgan qor to'plari
+  let phase = 'gather', want = 3, spawnT = 200, phaseT = 0;
+  const SCARF = ['#e53946', '#2f80ed', '#f2b705', '#8e44ad', '#16a085'];
+  const G = 0.12;
+  const SC = 1.4; // qorbola kattaligi
+
+  function groundY(b, x) { const i = Math.round(x / STEP); return b.top + 1 - (pile[i] || 0) * 0.9; }
+  function poof(x, y, n) {
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.283, v = 1 + Math.random() * 2.4;
+      bits.push({ x, y, r: 1.2 + Math.random() * 2.2, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.6, life: 1 });
+    }
+  }
+  function spawnMan(b) {
+    const left = b.left + 30, right = b.right - 30;
+    for (let tries = 0; tries < 20; tries++) {
+      const x = left + Math.random() * (right - left);
+      if (men.every((m) => Math.abs(m.x - x) > 56)) {
+        men.push({ x, k: 0, state: 'build', face: Math.random() < 0.5 ? -1 : 1, cool: 60 + Math.random() * 120, arm: 0, scarf: SCARF[(Math.random() * SCARF.length) | 0], hop: 0, a: 1 });
+        return;
+      }
+    }
+  }
+  function knock(m) {
+    if (m.state === 'dead') return;
+    m.state = 'dead';
+    const b = bar(); if (!b) return;
+    const gy = groundY(b, m.x);
+    poof(m.x, gy - 16, 26);
+    const i = Math.round(m.x / STEP);
+    for (let j = i - 4; j <= i + 4; j++) if (pile[j] !== undefined) pile[j] = Math.min(MAXH, pile[j] + 2.5);
+  }
+  function throwAt(m, target, b) {
+    const sx = m.x + m.face * 8 * SC, sy = groundY(b, m.x) - 19 * SC;
+    const tx = target.x, ty = groundY(b, target.x) - 13 * SC;
+    const T = Math.max(26, Math.abs(tx - sx) / 3.2);
+    const miss = Math.random() < 0.3 ? (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 16) : 0;
+    balls.push({ x: sx, y: sy, vx: (tx + miss - sx) / T, vy: (ty - sy - 0.5 * G * T * T) / T, target, life: 260 });
+    m.arm = 1;
+  }
+  function updateMen(b, dt) {
+    if (!b) return;
+    phaseT += dt;
+    const alive = men.filter((m) => m.state !== 'dead');
+    if (phase === 'gather') {
+      spawnT -= dt;
+      if (spawnT <= 0 && alive.length < want) { spawnMan(b); spawnT = 220 + Math.random() * 200; }
+      if (alive.length >= want && alive.every((m) => m.state === 'idle')) { phase = 'fight'; phaseT = 0; }
+    } else if (phase === 'fight') {
+      if (alive.length <= 1) { phase = 'win'; phaseT = 0; }
+    } else if (phase === 'win') {
+      if (phaseT > 200) for (const m of alive) m.state = 'melt';
+      if (!alive.length || phaseT > 320) { men.length = 0; phase = 'gather'; want = Math.random() < 0.5 ? 3 : 4; spawnT = 180; }
+    }
+    for (const m of men) {
+      if (m.state === 'build') { m.k = Math.min(1, m.k + 0.012 * dt); if (m.k >= 1) m.state = 'idle'; }
+      else if (m.state === 'melt') { m.k -= 0.012 * dt; if (m.k <= 0) m.state = 'dead'; }
+      m.arm = Math.max(0, m.arm - 0.05 * dt);
+      if (phase === 'fight' && m.state === 'idle') {
+        const others = alive.filter((o) => o !== m && o.state === 'idle');
+        if (others.length) {
+          const tgt = others.reduce((a, o) => (Math.abs(o.x - m.x) < Math.abs(a.x - m.x) ? o : a));
+          m.face = tgt.x > m.x ? 1 : -1;
+          m.cool -= dt;
+          if (m.cool <= 0) { throwAt(m, tgt, b); m.cool = 140 + Math.random() * 160; }
+        }
+      }
+      if (phase === 'win' && m.state === 'idle') { m.hop += 0.15 * dt; }
+    }
+    for (let i = men.length - 1; i >= 0; i--) if (men[i].state === 'dead') men.splice(i, 1);
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const q = balls[i];
+      q.x += q.vx * dt; q.y += q.vy * dt; q.vy += G * dt; q.life -= dt;
+      const t = q.target;
+      if (t.state !== 'dead' && Math.abs(q.x - t.x) < 8 * SC && q.y > groundY(b, t.x) - 26 * SC && q.y < groundY(b, t.x)) { knock(t); poof(q.x, q.y, 6); balls.splice(i, 1); continue; }
+      if (q.y > groundY(b, q.x) || q.life <= 0) { poof(q.x, q.y, 5); balls.splice(i, 1); }
+    }
+  }
+  function drawMan(m, b) {
+    const k = Math.max(0, m.k);
+    const gy = groundY(b, m.x) - Math.abs(Math.sin(m.hop)) * 6;
+    const r1 = 7.5, r2 = 5.6, r3 = 4.3;
+    const s1 = Math.min(1, k / 0.4), s2 = Math.max(0, Math.min(1, (k - 0.4) / 0.3)), s3 = Math.max(0, Math.min(1, (k - 0.7) / 0.3));
+    const y1 = gy - r1 * s1, y2 = y1 - r1 * s1 * 0.75 - r2 * s2 * 0.8, y3 = y2 - r2 * 0.8 - r3 * 0.85;
+    ctx.save();
+    ctx.translate(m.x, gy); ctx.scale(SC, SC); ctx.translate(-m.x, -gy);
+    ctx.globalAlpha = m.state === 'melt' ? Math.max(0, k) : 1;
+    // qo'llar (shoxchalar)
+    if (s2 >= 1) {
+      ctx.strokeStyle = '#6b4226'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      const throwA = m.arm * 1.8;
+      for (const side of [-1, 1]) {
+        const up = side === m.face ? -0.4 - throwA : 0.25;
+        ctx.beginPath(); ctx.moveTo(m.x + side * r2 * 0.8, y2);
+        ctx.lineTo(m.x + side * (r2 + 7) * Math.cos(up), y2 + 7 * Math.sin(up) * (side === m.face ? 1 : 0.6));
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(90,125,160,.55)'; ctx.lineWidth = 0.8;
+    const ball = (y, r, sc) => { if (sc <= 0) return; ctx.beginPath(); ctx.arc(m.x, y, r * sc, 0, 6.283); ctx.fill(); ctx.stroke(); };
+    ball(y1, r1, s1); ball(y2, r2, s2);
+    if (s2 >= 1) { ctx.fillStyle = '#2b2b2b'; for (const dy of [-2, 1]) { ctx.beginPath(); ctx.arc(m.x + m.face * 1.2, y2 + dy, 0.8, 0, 6.283); ctx.fill(); } }
+    if (s3 > 0) {
+      ctx.fillStyle = m.scarf; ctx.fillRect(m.x - r2 * 0.9, y2 - r2 * 0.75, r2 * 1.8, 2.2);
+      ctx.fillStyle = '#ffffff'; ball(y3, r3, s3);
+      if (s3 >= 1) {
+        ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(m.x + m.face * 0.6 - 1.6, y3 - 0.8, 0.75, 0, 6.283); ctx.arc(m.x + m.face * 0.6 + 1.6, y3 - 0.8, 0.75, 0, 6.283); ctx.fill();
+        ctx.fillStyle = '#ff8a1c'; ctx.beginPath(); ctx.moveTo(m.x + m.face * 1, y3 + 0.4); ctx.lineTo(m.x + m.face * 6.5, y3 + 1.2); ctx.lineTo(m.x + m.face * 1, y3 + 1.8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#1f1f1f'; ctx.fillRect(m.x - 4.2, y3 - r3 - 1.2, 8.4, 1.6); ctx.fillRect(m.x - 2.8, y3 - r3 - 6, 5.6, 5);
+      }
+    }
+    ctx.restore();
   }
 
   function draw(t) {
@@ -132,6 +250,12 @@
       ctx.restore();
     }
 
+    // qorbolalar va qor to'plari
+    updateMen(b, dt);
+    if (b) for (const m of men) drawMan(m, b);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(90,125,160,.5)'; ctx.lineWidth = 0.7;
+    for (const q of balls) { ctx.beginPath(); ctx.arc(q.x, q.y, 2.3, 0, 6.283); ctx.fill(); ctx.stroke(); }
+
     // uchib ketayotgan bo'laklar
     for (let i = bits.length - 1; i >= 0; i--) {
       const p = bits[i];
@@ -170,7 +294,7 @@
     removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
     if (cv && cv.parentNode) cv.remove();
     document.body.classList.remove('winter'); winterOn = false;
-    pile = pile.map(() => 0); bits.length = 0;
+    pile = pile.map(() => 0); bits.length = 0; men.length = 0; balls.length = 0; phase = 'gather';
   }
   const go = () => { start(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();

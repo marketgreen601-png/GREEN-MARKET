@@ -269,3 +269,9 @@ input.need{border-color:#f0a020!important;background:#fffaf0}
 .bdots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px;pointer-events:none}
 .bdots i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.55);transition:width .25s,background .25s}
 .bdots i.on{width:16px;background:#fff}
+/* Qishki rejim: pastki qism to'q — qor yaxshi ko'rinadi */
+body.winter::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(150px + var(--safe-b));background:linear-gradient(to top,rgba(11,58,36,.9),rgba(11,58,36,.5) 50%,rgba(11,58,36,0));pointer-events:none;z-index:29}
+body.winter nav.tabs{background:rgba(16,52,37,.97);border-color:rgba(255,255,255,.08);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+body.winter nav.tabs button{color:rgba(255,255,255,.72)}
+body.winter nav.tabs button.active{color:#8ff0b0}
+body.winter nav.tabs button.active::after{background:#8ff0b0}

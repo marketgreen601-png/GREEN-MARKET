@@ -21,7 +21,8 @@
   let cv, ctx, W = 0, H = 0, dpr = 1, raf = 0, running = false, last = 0;
   const STEP = 3;            // qor qatlami nuqtalari orasidagi masofa (px)
   const MAXH = 11;           // qatlamning eng baland joyi (px)
-  let pile = [];             // har bir nuqtadagi qor qalinligi
+  let pile = [];
+  let winterOn = false;             // har bir nuqtadagi qor qalinligi
   let flakes = [];
   const bits = [];           // uchib ketayotgan qor bo'laklari
 
@@ -91,8 +92,9 @@
     if (document.hidden) return;
     const dt = Math.min(2, (t - last) / 16.7 || 1); last = t;
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(110,140,170,.35)'; ctx.lineWidth = 0.6;
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(90,125,160,.45)'; ctx.lineWidth = 0.7;
     const b = bar();
+    if (!!b !== winterOn) { winterOn = !!b; document.body.classList.toggle('winter', winterOn); }
     const left = b ? b.left + 14 : 0, right = b ? b.right - 14 : 0;
 
     // yog'ayotgan qor
@@ -167,6 +169,7 @@
     removeEventListener('pointerdown', onDown); removeEventListener('pointermove', onMove);
     removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
     if (cv && cv.parentNode) cv.remove();
+    document.body.classList.remove('winter'); winterOn = false;
     pile = pile.map(() => 0); bits.length = 0;
   }
   const go = () => { start(); };

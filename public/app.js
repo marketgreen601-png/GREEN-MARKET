@@ -832,7 +832,6 @@
         menuItem('box', t('my_orders'), () => go('#/orders')),
         menuItem('pin', t('addresses'), () => go('#/addresses')),
         menuItem('globe', t('language'), langSheet, LANG === 'ru' ? 'Русский' : "O'zbekcha"),
-        window.GMSnow && window.GMSnow.season ? menuItem('snow', t('snow_fx'), () => { window.GMSnow.set(!window.GMSnow.enabled()); render(); }, window.GMSnow.enabled() ? t('on') : t('off')) : null,
         menuItem('phone', t('support'), () => support.classList.toggle('hidden')),
         support),
       el('div', { class: 'box menu2' },
